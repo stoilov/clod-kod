@@ -1,0 +1,122 @@
+package tools
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+const cwdMarker = "__CLOD_CWD__"
+
+// BashTool runs shell commands. The working directory persists between calls.
+type BashTool struct{}
+
+type bashArgs struct {
+	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
+}
+
+func (BashTool) Name() string { return "bash" }
+func (BashTool) Description() string {
+	return "Run a shell command (bash) in the working directory and return its combined stdout/stderr and exit code. " +
+		"Use it for building, running tests, git, installing packages, etc. A `cd` persists to later calls. " +
+		"Commands must be non-interactive. Default timeout 120 seconds (max 600). " +
+		"Prefer the read/glob/grep/ls tools over cat/find/grep for exploring files."
+}
+func (BashTool) Schema() map[string]any {
+	return schema([]string{"command"}, map[string]map[string]any{
+		"command": prop("string", "The command to execute."),
+		"timeout": prop("integer", "Timeout in seconds (optional, default 120, max 600)."),
+	})
+}
+func (BashTool) ReadOnly() bool { return false }
+func (BashTool) Summary(_ *Env, raw json.RawMessage) string {
+	var a bashArgs
+	_ = decodeArgs(raw, &a)
+	return a.Command
+}
+
+func shell() (string, []string) {
+	if p, err := exec.LookPath("bash"); err == nil {
+		return p, []string{"-c"}
+	}
+	return "/bin/sh", []string{"-c"}
+}
+
+func (BashTool) Run(ctx context.Context, env *Env, raw json.RawMessage) (string, error) {
+	var a bashArgs
+	if err := decodeArgs(raw, &a); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(a.Command) == "" {
+		return "", fmt.Errorf("command is required")
+	}
+	timeout := 120 * time.Second
+	if a.Timeout > 0 {
+		timeout = time.Duration(min(a.Timeout, 600)) * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	// Report the final directory so `cd` persists, while preserving the exit code.
+	script := a.Command + "\n__clod_ec=$?; printf '\\n" + cwdMarker + "%s' \"$PWD\"; exit $__clod_ec"
+	sh, shArgs := shell()
+	cmd := exec.Command(sh, append(shArgs, script)...)
+	cmd.Dir = env.Cwd
+	cmd.Env = append(os.Environ(), "CLOD=1", "GIT_PAGER=cat", "PAGER=cat", "GIT_TERMINAL_PROMPT=0")
+	cmd.Stdin = nil
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	cmd.Stderr = &buf
+	setProcessGroup(cmd)
+
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var runErr error
+	select {
+	case runErr = <-done:
+	case <-ctx.Done():
+		killProcessGroup(cmd)
+		<-done
+		runErr = ctx.Err()
+	}
+
+	out := buf.String()
+	if i := strings.LastIndex(out, cwdMarker); i >= 0 {
+		dir := strings.TrimSpace(out[i+len(cwdMarker):])
+		out = strings.TrimSuffix(out[:i], "\n")
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			env.Cwd = dir
+		}
+	}
+	out = truncate(out, MaxOutput)
+
+	var b strings.Builder
+	b.WriteString(out)
+	switch {
+	case errors.Is(runErr, context.DeadlineExceeded):
+		fmt.Fprintf(&b, "\n[command timed out after %s]", timeout)
+	case errors.Is(runErr, context.Canceled):
+		b.WriteString("\n[command interrupted by user]")
+	case runErr != nil:
+		var ee *exec.ExitError
+		if errors.As(runErr, &ee) {
+			fmt.Fprintf(&b, "\n[exit code %d]", ee.ExitCode())
+		} else {
+			fmt.Fprintf(&b, "\n[error: %v]", runErr)
+		}
+	}
+	if strings.TrimSpace(b.String()) == "" {
+		return "(no output)", nil
+	}
+	return b.String(), nil
+}

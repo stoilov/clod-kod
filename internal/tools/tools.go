@@ -1,0 +1,231 @@
+// Package tools implements the actions the agent can take on the user's machine.
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/stoilov/clod-kod/internal/ollama"
+)
+
+// MaxOutput is the maximum number of characters a tool result may return to the model.
+const MaxOutput = 30000
+
+// Env is the shared state tools operate on.
+type Env struct {
+	// Cwd is the working directory. The bash tool updates it when the command changes directory.
+	Cwd string
+	// ReadFiles tracks files the model has read, so edits to unread files can be rejected.
+	ReadFiles map[string]bool
+}
+
+// NewEnv returns an Env rooted at cwd.
+func NewEnv(cwd string) *Env {
+	return &Env{Cwd: cwd, ReadFiles: map[string]bool{}}
+}
+
+// Abs resolves p relative to the working directory.
+func (e *Env) Abs(p string) string {
+	p = expandHome(strings.TrimSpace(p))
+	if p == "" {
+		return e.Cwd
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(e.Cwd, p)
+	}
+	return filepath.Clean(p)
+}
+
+// Rel returns p relative to the working directory when it is inside it.
+func (e *Env) Rel(p string) string {
+	if r, err := filepath.Rel(e.Cwd, p); err == nil && !strings.HasPrefix(r, "..") {
+		return r
+	}
+	return p
+}
+
+func expandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		if h, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(h, p[1:])
+		}
+	}
+	return p
+}
+
+// Tool is a capability exposed to the model.
+type Tool interface {
+	Name() string
+	Description() string
+	// Schema is the JSON schema of the arguments object.
+	Schema() map[string]any
+	// ReadOnly tools run without asking the user for permission.
+	ReadOnly() bool
+	// Summary is a short human-readable description of a call, shown in the UI.
+	Summary(env *Env, args json.RawMessage) string
+	Run(ctx context.Context, env *Env, args json.RawMessage) (string, error)
+}
+
+// Previewer is implemented by tools that can show a detailed preview (e.g. a diff) before approval.
+type Previewer interface {
+	Preview(env *Env, args json.RawMessage) string
+}
+
+// Registry is an ordered set of tools.
+type Registry struct {
+	tools []Tool
+	byKey map[string]Tool
+}
+
+// NewRegistry returns a registry with the given tools.
+func NewRegistry(ts ...Tool) *Registry {
+	r := &Registry{byKey: map[string]Tool{}}
+	for _, t := range ts {
+		r.tools = append(r.tools, t)
+		r.byKey[t.Name()] = t
+	}
+	return r
+}
+
+// Default returns the standard tool set.
+func Default() *Registry {
+	return NewRegistry(
+		&BashTool{},
+		&ReadTool{},
+		&WriteTool{},
+		&EditTool{},
+		&GlobTool{},
+		&GrepTool{},
+		&LsTool{},
+	)
+}
+
+// All returns tools in registration order.
+func (r *Registry) All() []Tool { return r.tools }
+
+// Get returns a tool by name. Lookups are forgiving about case and common aliases.
+func (r *Registry) Get(name string) (Tool, bool) {
+	if t, ok := r.byKey[name]; ok {
+		return t, true
+	}
+	n := strings.ToLower(strings.TrimSpace(name))
+	if t, ok := r.byKey[n]; ok {
+		return t, true
+	}
+	aliases := map[string]string{
+		"read_file": "read", "readfile": "read", "cat": "read", "view": "read",
+		"write_file": "write", "writefile": "write", "create_file": "write",
+		"edit_file": "edit", "str_replace": "edit", "replace": "edit",
+		"shell": "bash", "run": "bash", "execute": "bash", "run_command": "bash", "terminal": "bash",
+		"search": "grep", "find_files": "glob", "list_dir": "ls", "list_directory": "ls", "list_files": "ls",
+	}
+	if a, ok := aliases[n]; ok {
+		t, ok := r.byKey[a]
+		return t, ok
+	}
+	return nil, false
+}
+
+// OllamaTools converts the registry to Ollama tool definitions.
+func (r *Registry) OllamaTools() []ollama.Tool {
+	out := make([]ollama.Tool, 0, len(r.tools))
+	for _, t := range r.tools {
+		out = append(out, ollama.Tool{
+			Type: "function",
+			Function: ollama.ToolFunction{
+				Name:        t.Name(),
+				Description: t.Description(),
+				Parameters:  t.Schema(),
+			},
+		})
+	}
+	return out
+}
+
+// TextDescription documents the tools in plain text, for models without native tool calling.
+func (r *Registry) TextDescription() string {
+	var b strings.Builder
+	for _, t := range r.tools {
+		fmt.Fprintf(&b, "### %s\n%s\nArguments (JSON schema): ", t.Name(), t.Description())
+		s, _ := json.Marshal(t.Schema())
+		b.Write(s)
+		b.WriteString("\n\n")
+	}
+	return b.String()
+}
+
+// --- argument helpers ---
+
+// schema builds an object schema. props maps name -> {type, description}.
+func schema(required []string, props map[string]map[string]any) map[string]any {
+	if required == nil {
+		required = []string{}
+	}
+	return map[string]any{
+		"type":       "object",
+		"properties": props,
+		"required":   required,
+	}
+}
+
+func prop(typ, desc string) map[string]any {
+	return map[string]any{"type": typ, "description": desc}
+}
+
+// decodeArgs unmarshals args into v, tolerating arguments that were encoded as a JSON string
+// and numbers/booleans sent as strings.
+func decodeArgs(args json.RawMessage, v any) error {
+	args = json.RawMessage(strings.TrimSpace(string(args)))
+	if len(args) == 0 || string(args) == "null" {
+		args = json.RawMessage("{}")
+	}
+	if args[0] == '"' {
+		var s string
+		if err := json.Unmarshal(args, &s); err == nil {
+			args = json.RawMessage(s)
+		}
+	}
+	var m map[string]any
+	if err := json.Unmarshal(args, &m); err != nil {
+		return fmt.Errorf("invalid arguments: %v", err)
+	}
+	// Re-encode after loosening types, so "10" works for an int field and "true" for a bool.
+	b, _ := json.Marshal(m)
+	if err := json.Unmarshal(b, v); err == nil {
+		return nil
+	}
+	for k, x := range m {
+		if s, ok := x.(string); ok {
+			var y any
+			if json.Unmarshal([]byte(s), &y) == nil {
+				switch y.(type) {
+				case float64, bool:
+					m[k] = y
+				}
+			}
+		}
+	}
+	b, _ = json.Marshal(m)
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("invalid arguments: %v", err)
+	}
+	return nil
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	half := n / 2
+	return s[:half] + fmt.Sprintf("\n\n... [%d characters truncated] ...\n\n", len(s)-n) + s[len(s)-half:]
+}
+
+// skipDirs are never descended into by search tools.
+var skipDirs = map[string]bool{
+	".git": true, "node_modules": true, ".hg": true, ".svn": true,
+	"__pycache__": true, ".venv": true, ".idea": true, ".cache": true,
+}

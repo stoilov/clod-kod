@@ -1,0 +1,150 @@
+package tools
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func setup(t *testing.T) *Env {
+	t.Helper()
+	dir := t.TempDir()
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(filepath.Join(dir, "src", "pkg"), 0o755))
+	must(os.MkdirAll(filepath.Join(dir, "node_modules", "x"), 0o755))
+	must(os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {\n\tprintln(\"hi\")\n}\n"), 0o644))
+	must(os.WriteFile(filepath.Join(dir, "src", "pkg", "util.go"), []byte("package pkg\n\n// Hello says hi\nfunc Hello() {}\n"), 0o644))
+	must(os.WriteFile(filepath.Join(dir, "src", "app.ts"), []byte("export const hello = 1\n"), 0o644))
+	must(os.WriteFile(filepath.Join(dir, "node_modules", "x", "index.go"), []byte("package x // Hello\n"), 0o644))
+	return NewEnv(dir)
+}
+
+func run(t *testing.T, tool Tool, env *Env, args string) string {
+	t.Helper()
+	out, err := tool.Run(context.Background(), env, []byte(args))
+	if err != nil {
+		t.Fatalf("%s(%s): %v", tool.Name(), args, err)
+	}
+	return out
+}
+
+func TestRead(t *testing.T) {
+	env := setup(t)
+	out := run(t, ReadTool{}, env, `{"path":"main.go"}`)
+	if !strings.Contains(out, "     3\tfunc main() {") {
+		t.Fatalf("unexpected read output:\n%s", out)
+	}
+	out = run(t, ReadTool{}, env, `{"path":"main.go","offset":"3","limit":1}`)
+	if strings.Count(out, "\n") != 2 || !strings.Contains(out, "func main") {
+		t.Fatalf("offset/limit not honoured:\n%s", out)
+	}
+}
+
+func TestEdit(t *testing.T) {
+	env := setup(t)
+	run(t, EditTool{}, env, `{"path":"main.go","old_string":"println(\"hi\")","new_string":"println(\"bye\")"}`)
+	data, _ := os.ReadFile(filepath.Join(env.Cwd, "main.go"))
+	if !strings.Contains(string(data), `println("bye")`) {
+		t.Fatalf("edit not applied: %s", data)
+	}
+	if _, err := (EditTool{}).Run(context.Background(), env, []byte(`{"path":"main.go","old_string":"nope","new_string":"x"}`)); err == nil {
+		t.Fatal("expected error for missing old_string")
+	}
+	os.WriteFile(filepath.Join(env.Cwd, "dup.txt"), []byte("a\na\n"), 0o644)
+	if _, err := (EditTool{}).Run(context.Background(), env, []byte(`{"path":"dup.txt","old_string":"a","new_string":"b"}`)); err == nil {
+		t.Fatal("expected error for ambiguous match")
+	}
+	run(t, EditTool{}, env, `{"path":"dup.txt","old_string":"a","new_string":"b","replace_all":true}`)
+	data, _ = os.ReadFile(filepath.Join(env.Cwd, "dup.txt"))
+	if string(data) != "b\nb\n" {
+		t.Fatalf("replace_all failed: %q", data)
+	}
+}
+
+func TestWrite(t *testing.T) {
+	env := setup(t)
+	out := run(t, WriteTool{}, env, `{"path":"new/dir/file.txt","content":"hello\n"}`)
+	if !strings.HasPrefix(out, "Created") {
+		t.Fatalf("unexpected: %s", out)
+	}
+	data, _ := os.ReadFile(filepath.Join(env.Cwd, "new", "dir", "file.txt"))
+	if string(data) != "hello\n" {
+		t.Fatalf("got %q", data)
+	}
+}
+
+func TestGlob(t *testing.T) {
+	env := setup(t)
+	out := run(t, GlobTool{}, env, `{"pattern":"**/*.go"}`)
+	if !strings.Contains(out, "main.go") || !strings.Contains(out, filepath.Join("src", "pkg", "util.go")) {
+		t.Fatalf("missing results:\n%s", out)
+	}
+	if strings.Contains(out, "node_modules") {
+		t.Fatalf("node_modules not skipped:\n%s", out)
+	}
+	out = run(t, GlobTool{}, env, `{"pattern":"src/*.{ts,js}"}`)
+	if strings.TrimSpace(out) != filepath.Join("src", "app.ts") {
+		t.Fatalf("brace glob failed:\n%s", out)
+	}
+	// Base-name patterns match at any depth.
+	out = run(t, GlobTool{}, env, `{"pattern":"util.go"}`)
+	if !strings.Contains(out, "util.go") {
+		t.Fatalf("basename glob failed:\n%s", out)
+	}
+}
+
+func TestGrep(t *testing.T) {
+	env := setup(t)
+	out := run(t, GrepTool{}, env, `{"pattern":"hello","case_insensitive":true}`)
+	if !strings.Contains(out, "util.go:3:") || !strings.Contains(out, "app.ts:1:") {
+		t.Fatalf("unexpected grep output:\n%s", out)
+	}
+	out = run(t, GrepTool{}, env, `{"pattern":"Hello","glob":"*.go","output_mode":"files"}`)
+	if strings.TrimSpace(out) != filepath.Join("src", "pkg", "util.go") {
+		t.Fatalf("unexpected files output:\n%s", out)
+	}
+}
+
+func TestBashPersistsCwd(t *testing.T) {
+	env := setup(t)
+	out := run(t, BashTool{}, env, `{"command":"cd src && echo ok"}`)
+	if strings.TrimSpace(out) != "ok" {
+		t.Fatalf("unexpected output %q", out)
+	}
+	if filepath.Base(env.Cwd) != "src" {
+		t.Fatalf("cwd not persisted: %s", env.Cwd)
+	}
+	out = run(t, BashTool{}, env, `{"command":"exit 3"}`)
+	if !strings.Contains(out, "[exit code 3]") {
+		t.Fatalf("exit code not reported: %q", out)
+	}
+	out = run(t, BashTool{}, env, `{"command":"sleep 5","timeout":1}`)
+	if !strings.Contains(out, "timed out") {
+		t.Fatalf("timeout not reported: %q", out)
+	}
+}
+
+func TestDecodeArgsStringEncoded(t *testing.T) {
+	var a readArgs
+	if err := decodeArgs([]byte(`"{\"path\":\"x\",\"limit\":\"5\"}"`), &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.Path != "x" || a.Limit != 5 {
+		t.Fatalf("got %+v", a)
+	}
+}
+
+func TestRegistryAliases(t *testing.T) {
+	r := Default()
+	for _, n := range []string{"read_file", "Bash", "edit_file", "list_dir"} {
+		if _, ok := r.Get(n); !ok {
+			t.Errorf("alias %q not resolved", n)
+		}
+	}
+}
