@@ -21,15 +21,74 @@ It is written in Go with no dependencies outside the standard library.
 Created `hello.py` and ran it: it prints **hi**.
 ```
 
-## Install
+## Setup
+
+You need Go (1.22+), git, and [Ollama](https://ollama.com) with at least one model.
+
+### Linux / macOS
 
 ```sh
-go install github.com/stoilov/clod-kod/cmd/clod@latest
-# or from a checkout:
-go build -o clod ./cmd/clod
+# 1. Get and build clod
+git clone https://github.com/stoilov/clod-kod
+cd clod-kod
+go build -o clod ./cmd/clod        # or: go install github.com/stoilov/clod-kod/cmd/clod@latest
+
+# 2. Start Ollama, with its logs in a file so they don't mix with clod's output
+ollama serve > ~/ollama.log 2>&1 &   # skip if Ollama already runs as a service / desktop app
+ollama pull qwen2.5-coder:7b         # any model works; this one is a good start
+
+# 3. Run clod inside the project you want to work on
+cd ~/my-project
+~/clod-kod/clod -m qwen2.5-coder:7b
 ```
 
-You need Ollama running (`ollama serve`) and at least one model pulled, for example `ollama pull qwen2.5-coder:7b`.
+### Android (Termux)
+
+Install [Termux from F-Droid](https://f-droid.org/packages/com.termux/) (the Play Store version is outdated). Everything runs on the phone:
+
+```sh
+pkg update && pkg install golang git ollama
+git clone https://github.com/stoilov/clod-kod && cd clod-kod
+go build -o clod ./cmd/clod
+
+ollama serve > ~/ollama.log 2>&1 &     # logs go to a file, not the screen
+ollama pull qwen2.5-coder:1.5b         # small model (~1 GB); phones run models on the CPU
+mkdir ~/test && cd ~/test
+~/clod-kod/clod -m qwen2.5-coder:1.5b
+```
+
+For a private repository, `git clone` asks for your GitHub username and a personal access token, not your password.
+Phones are slow and small models are weak, so this setup is good for trying clod out, not for real work.
+
+### Ollama logs
+
+Ollama prints a log line for every request (`slot …`, `[GIN] … POST "/api/chat"`). If it runs in the same terminal as clod, these lines get mixed into clod's output. Either send them to a file as above (`tail -f ~/ollama.log` to watch it), or run `ollama serve` in a separate terminal or Termux session. clod shows the useful numbers itself in the line after each answer: tokens, speed, time and context use.
+
+### Stopping and unloading
+
+```sh
+/exit                              # in clod (or Ctrl+D, or Ctrl+C twice)
+ollama ps                          # which models are loaded
+ollama stop qwen2.5-coder:1.5b     # unload a model from memory now
+pkill ollama                       # stop the Ollama server
+```
+
+- Ollama keeps a model loaded for 5 minutes after the last request. Start the server with `OLLAMA_KEEP_ALIVE=1m ollama serve …` for a shorter time, or `OLLAMA_KEEP_ALIVE=0` to unload right after every answer (each message then reloads it, which takes a few seconds).
+- `ollama rm <model>` deletes a model you no longer need and frees its disk space.
+- On a phone: generating answers keeps the CPU busy and drains the battery fast. When you're done, stop Ollama, `exit` Termux, and tap **Exit** on the Termux notification so nothing keeps running.
+
+### Ollama on another machine
+
+The model can run on a different machine, e.g. a PC with a GPU, while clod runs locally. Its tools always act on the machine where clod runs:
+
+```sh
+# on the GPU machine (Ollama has no login: only do this on a trusted network)
+OLLAMA_HOST=0.0.0.0 ollama serve
+# where clod runs
+clod --host 192.168.1.50:11434     # or: export OLLAMA_HOST=192.168.1.50:11434
+```
+
+Or use an SSH tunnel instead: `ssh -L 11434:localhost:11434 gpu-box`, then run `clod` as usual.
 
 ## Usage
 
@@ -50,6 +109,7 @@ cat err.log | clod -p "why does this fail?"
 | `-yes` | approve all tool calls without asking |
 | `-text-tools` | force text-based tool calling |
 | `-max-steps` | max model calls per prompt (default 60) |
+| `-no-stats` | don't print the stats line after answers |
 
 ### Slash commands
 
@@ -64,6 +124,7 @@ cat err.log | clod -p "why does this fail?"
 | `/init` | have the agent write a `CLOD.md` describing the project |
 | `/tools` | list tools |
 | `/yolo` | toggle auto-approve |
+| `/stats` | toggle the stats line after answers |
 | `/think` | toggle showing model reasoning |
 | `/textmode` | toggle text-based tool calling |
 | `/help`, `/exit` | |
@@ -81,7 +142,14 @@ Other input:
 | `ls`, `glob`, `grep` | auto | explore the project (skips `.git`, `node_modules`, …) |
 | `edit` | ask | exact string replacement, shown as a diff |
 | `write` | ask | create or overwrite a file, shown as a diff |
-| `bash` | ask | run a shell command; `cd` persists between calls; timeout 120s by default |
+| `bash` | ask | run a shell command; timeout 120s by default |
+
+### Project folder
+
+The folder you start clod in is the *project folder*:
+- Approval prompts show the full path of the file being changed.
+- Writing or editing a file **outside** the project folder is flagged with a warning and always asks for approval, even with `--yes`, `/yolo` or an earlier "always". In non-interactive runs it is refused.
+- A `cd` in the bash tool persists only within the project folder. A `cd` that leaves the folder applies to that one command only, so later relative paths can't end up somewhere else.
 
 ### Project instructions
 
@@ -94,7 +162,9 @@ If the working directory has `CLOD.md` (or `CLAUDE.md` / `AGENTS.md`), it is add
   In that mode the tools are described in the prompt and the model writes `<tool_call>{…}</tool_call>` blocks, which clod parses.
   Calls that models write as plain JSON or in fenced code blocks are also parsed, even in native mode.
 - `<think>` reasoning is displayed dimmed and is not kept in the history.
+- Tool calls written in slightly broken JSON are repaired: Python `"""` strings, raw newlines inside strings, trailing commas. Calls that still can't be read are reported back to the model ("nothing was executed"), so it retries instead of claiming it made a change. Code blocks only count as calls when they name one of clod's tools, so example JSON in an answer is never executed.
 - A loop guard stops the turn if the model repeats an identical tool call.
+- After each answer a dimmed line shows output tokens, generation speed, time and context use, e.g. `169 tokens · 25.6 tok/s · 7.1s · context ~2.4K / 16K (14%)`.
 - Ollama's default context (2–4K) is too small for agent work, so clod requests 16K by default. Raise it with `/ctx` if your hardware allows.
 
 Config is stored in `~/.config/clod/config.json`.

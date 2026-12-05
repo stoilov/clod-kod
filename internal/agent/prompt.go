@@ -20,6 +20,7 @@ const basePrompt = `You are Clod, an interactive coding agent running in the use
 # How to work
 - Use the tools to inspect the project before answering questions about it. Never guess file contents: read them.
 - Explore with ls, glob and grep; read relevant files; then make changes with edit (or write for new files).
+- Work inside the project folder. Use paths relative to the working directory (e.g. "src/main.py"); do not invent absolute paths. Files outside the project folder need the user's explicit approval.
 - Always read a file before editing it. Keep edits minimal and consistent with the existing code style.
 - After changing code, verify it when possible (build, run tests, run the program) using the bash tool.
 - Do one step at a time. When a tool returns an error, read it carefully and fix the cause.
@@ -52,7 +53,10 @@ func SystemPrompt(env *tools.Env, reg *tools.Registry, textMode bool) string {
 	b.WriteString(basePrompt)
 
 	b.WriteString("\n\n# Environment\n")
-	fmt.Fprintf(&b, "- Working directory: %s\n", env.Cwd)
+	fmt.Fprintf(&b, "- Project folder: %s\n", env.Root)
+	if env.Cwd != env.Root {
+		fmt.Fprintf(&b, "- Current working directory: %s\n", env.Cwd)
+	}
 	fmt.Fprintf(&b, "- Platform: %s/%s\n", runtime.GOOS, runtime.GOARCH)
 	fmt.Fprintf(&b, "- Date: %s\n", time.Now().Format("2006-01-02"))
 	if branch := gitBranch(env.Cwd); branch != "" {

@@ -56,6 +56,7 @@ func init() {
 		{name: "init", help: "Analyze the project and write a CLOD.md instructions file", run: (*REPL).cmdInit},
 		{name: "tools", help: "List available tools", run: (*REPL).cmdTools},
 		{name: "yolo", help: "Toggle auto-approval of all tool calls", run: (*REPL).cmdYolo},
+		{name: "stats", help: "Toggle the tokens/speed/context line after each answer", run: (*REPL).cmdStats},
 		{name: "think", help: "Toggle showing the model's reasoning", run: (*REPL).cmdThink},
 		{name: "textmode", help: "Toggle text-based tool calling (for models without native tools)", run: (*REPL).cmdTextMode},
 		{name: "exit", help: "Quit", run: func(*REPL, string) bool { return true }, alias: []string{"quit", "q"}},
@@ -85,7 +86,8 @@ func (r *REPL) Banner() {
 	if r.Agent.TextMode {
 		mode = "text tools"
 	}
-	t.Dimf("  model: %s (%s)  ·  ollama: %s  ·  cwd: %s", r.Agent.Model, mode, r.Client.Host, r.Agent.Env.Cwd)
+	t.Dimf("  model: %s (%s)  ·  ollama: %s", r.Agent.Model, mode, r.Client.Host)
+	t.Dimf("  project folder: %s  (files outside it always need approval)", r.Agent.Env.Root)
 	if name, _ := agent.ProjectInstructions(r.Agent.Env.Cwd); name != "" {
 		t.Dimf("  loaded project instructions from %s", name)
 	}
@@ -424,7 +426,10 @@ func (r *REPL) cmdStatus(string) bool {
 	t.Printf("%-14s %s", "ollama", r.Client.Host)
 	t.Printf("%-14s %s", "tool calling", mode)
 	t.Printf("%-14s ~%d / %d tokens (%d messages)", "context", used, a.NumCtx, len(a.Messages))
-	t.Printf("%-14s %s", "cwd", a.Env.Cwd)
+	t.Printf("%-14s %s", "project", a.Env.Root)
+	if a.Env.Cwd != a.Env.Root {
+		t.Printf("%-14s %s", "cwd", a.Env.Cwd)
+	}
 	t.Printf("%-14s %v", "auto-approve", a.AutoApprove)
 	if al := a.AllowedTools(); len(al) > 0 {
 		t.Printf("%-14s %s", "always allowed", strings.Join(al, ", "))
@@ -485,6 +490,12 @@ func (r *REPL) cmdYolo(string) bool {
 	} else {
 		r.Term.Printf("Auto-approve off.")
 	}
+	return false
+}
+
+func (r *REPL) cmdStats(string) bool {
+	r.Term.ShowStats = !r.Term.ShowStats
+	r.Term.Printf("Show stats: %v", r.Term.ShowStats)
 	return false
 }
 

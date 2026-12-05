@@ -114,7 +114,7 @@ func TestGrep(t *testing.T) {
 func TestBashPersistsCwd(t *testing.T) {
 	env := setup(t)
 	out := run(t, BashTool{}, env, `{"command":"cd src && echo ok"}`)
-	if strings.TrimSpace(out) != "ok" {
+	if !strings.HasPrefix(out, "ok\n[clod: working directory is now ") {
 		t.Fatalf("unexpected output %q", out)
 	}
 	if filepath.Base(env.Cwd) != "src" {
@@ -146,5 +146,41 @@ func TestRegistryAliases(t *testing.T) {
 		if _, ok := r.Get(n); !ok {
 			t.Errorf("alias %q not resolved", n)
 		}
+	}
+}
+
+func TestBashCdStaysInProject(t *testing.T) {
+	env := setup(t)
+	root := env.Cwd
+	out := run(t, BashTool{}, env, `{"command":"cd src"}`)
+	if env.Cwd != filepath.Join(root, "src") || !strings.Contains(out, "working directory is now") {
+		t.Fatalf("cd inside project should persist: cwd=%s out=%q", env.Cwd, out)
+	}
+	out = run(t, BashTool{}, env, `{"command":"cd / && pwd"}`)
+	if env.Cwd != filepath.Join(root, "src") {
+		t.Fatalf("cd outside project persisted: %s", env.Cwd)
+	}
+	if !strings.Contains(out, "does not persist") {
+		t.Fatalf("no note about the reverted cd: %q", out)
+	}
+	run(t, BashTool{}, env, `{"command":"cd .."}`)
+	if env.Cwd != root {
+		t.Fatalf("cd back to the root should work: %s", env.Cwd)
+	}
+}
+
+func TestEnvDisplayAndInRoot(t *testing.T) {
+	env := NewEnv(t.TempDir())
+	in := filepath.Join(env.Root, "a", "b.go")
+	if !env.InRoot(in) || env.Display(in) != filepath.Join("a", "b.go") {
+		t.Fatalf("inside path: InRoot=%v Display=%q", env.InRoot(in), env.Display(in))
+	}
+	out := filepath.Join(filepath.Dir(env.Root), "other.go")
+	if env.InRoot(out) || env.Display(out) != out {
+		t.Fatalf("outside path: InRoot=%v Display=%q", env.InRoot(out), env.Display(out))
+	}
+	sibling := env.Root + "-evil/x"
+	if env.InRoot(sibling) {
+		t.Fatal("sibling folder with the same prefix counted as inside")
 	}
 }

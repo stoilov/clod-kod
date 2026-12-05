@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -69,7 +70,7 @@ func (BashTool) Run(ctx context.Context, env *Env, raw json.RawMessage) (string,
 	sh, shArgs := shell()
 	cmd := exec.Command(sh, append(shArgs, script)...)
 	cmd.Dir = env.Cwd
-	cmd.Env = append(os.Environ(), "CLOD=1", "GIT_PAGER=cat", "PAGER=cat", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(os.Environ(), "CLOD=1", "PWD="+env.Cwd, "GIT_PAGER=cat", "PAGER=cat", "GIT_TERMINAL_PROMPT=0")
 	cmd.Stdin = nil
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
@@ -91,17 +92,23 @@ func (BashTool) Run(ctx context.Context, env *Env, raw json.RawMessage) (string,
 	}
 
 	out := buf.String()
+	cwdNote := ""
 	if i := strings.LastIndex(out, cwdMarker); i >= 0 {
 		dir := strings.TrimSpace(out[i+len(cwdMarker):])
 		out = strings.TrimSuffix(out[:i], "\n")
-		if st, err := os.Stat(dir); err == nil && st.IsDir() {
-			env.Cwd = dir
-		}
+		cwdNote = updateCwd(env, dir)
 	}
 	out = truncate(out, MaxOutput)
 
 	var b strings.Builder
 	b.WriteString(out)
+	if cwdNote != "" {
+		if out = strings.TrimRight(out, "\n"); out != "" {
+			b.Reset()
+			b.WriteString(out + "\n")
+		}
+		b.WriteString(cwdNote)
+	}
 	switch {
 	case errors.Is(runErr, context.DeadlineExceeded):
 		fmt.Fprintf(&b, "\n[command timed out after %s]", timeout)
@@ -119,4 +126,20 @@ func (BashTool) Run(ctx context.Context, env *Env, raw json.RawMessage) (string,
 		return "(no output)", nil
 	}
 	return b.String(), nil
+}
+
+// updateCwd applies a directory change made by a command. The working directory may move
+// freely inside the project folder, but never persists outside it, so later relative paths
+// cannot silently land somewhere else. It returns a note for the model, or "".
+func updateCwd(env *Env, dir string) string {
+	st, err := os.Stat(dir)
+	if err != nil || !st.IsDir() || filepath.Clean(dir) == env.Cwd {
+		return ""
+	}
+	dir = filepath.Clean(dir)
+	if !env.InRoot(dir) {
+		return fmt.Sprintf("[clod: the working directory stays %s; changing directory outside the project folder (%s) does not persist. Use absolute paths, or `cd dir && command` in a single call.]", env.Cwd, env.Root)
+	}
+	env.Cwd = dir
+	return fmt.Sprintf("[clod: working directory is now %s]", dir)
 }
