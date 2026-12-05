@@ -33,6 +33,7 @@ func run() int {
 		prompt    = flag.String("p", "", "run a single prompt non-interactively and exit")
 		yes       = flag.Bool("yes", false, "approve all tool calls without asking")
 		textTools = flag.Bool("text-tools", false, "force text-based tool calling instead of native tools")
+		noStats   = flag.Bool("no-stats", false, "don't print the tokens/speed/context line after answers")
 		maxSteps  = flag.Int("max-steps", 60, "maximum model calls per prompt")
 		version   = flag.Bool("version", false, "print version and exit")
 	)
@@ -63,6 +64,7 @@ func run() int {
 	}
 
 	term := ui.NewTerm()
+	term.ShowStats = !*noStats
 	cwd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)

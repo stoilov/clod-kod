@@ -72,6 +72,12 @@ type ChatResponse struct {
 	PromptEvalCount int     `json:"prompt_eval_count,omitempty"`
 	EvalCount       int     `json:"eval_count,omitempty"`
 	Error           string  `json:"error,omitempty"`
+
+	// Timings in nanoseconds, reported on the final chunk.
+	TotalDuration      int64 `json:"total_duration,omitempty"`
+	LoadDuration       int64 `json:"load_duration,omitempty"`
+	PromptEvalDuration int64 `json:"prompt_eval_duration,omitempty"`
+	EvalDuration       int64 `json:"eval_duration,omitempty"`
 }
 
 // ModelInfo is an entry from GET /api/tags.
