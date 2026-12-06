@@ -13,7 +13,7 @@ import (
 )
 
 // ProjectFiles are instruction files loaded from the working directory, in priority order.
-var ProjectFiles = []string{"CLOD.md", "CLAUDE.md", "AGENTS.md"}
+var ProjectFiles = []string{"AGENTS.md", "CLAUDE.md"}
 
 const basePrompt = `You are Clod, an interactive coding agent running in the user's terminal. You help with software engineering tasks: writing code, fixing bugs, refactoring, explaining code, running commands and tests.
 
@@ -47,8 +47,9 @@ Available tools:
 
 `
 
-// SystemPrompt builds the system prompt for the given environment.
-func SystemPrompt(env *tools.Env, reg *tools.Registry, textMode bool) string {
+// SystemPrompt builds the system prompt for the given environment. memory is the content of
+// the project's MEMORY.md ("" if none).
+func SystemPrompt(env *tools.Env, reg *tools.Registry, textMode bool, memory string) string {
 	var b strings.Builder
 	b.WriteString(basePrompt)
 
@@ -68,8 +69,11 @@ func SystemPrompt(env *tools.Env, reg *tools.Registry, textMode bool) string {
 		b.WriteString("- Top-level entries: " + top + "\n")
 	}
 
-	if name, content := ProjectInstructions(env.Cwd); content != "" {
+	if name, content := ProjectInstructions(env.Root); content != "" {
 		fmt.Fprintf(&b, "\n# Project instructions (from %s)\n%s\n", name, content)
+	}
+	if memory != "" {
+		fmt.Fprintf(&b, "\n# Memory\nNotes saved in earlier sessions in this project. They may be outdated; trust the code over them.\n%s\n", memory)
 	}
 
 	if textMode {

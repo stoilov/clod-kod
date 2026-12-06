@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stoilov/clod-kod/internal/memory"
 	"github.com/stoilov/clod-kod/internal/ollama"
 	"github.com/stoilov/clod-kod/internal/tools"
 )
@@ -363,5 +364,21 @@ func TestOutsideProjectAlwaysAsks(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err == nil {
 		t.Fatal("denied outside write was executed")
+	}
+}
+
+func TestMemoryInSystemPrompt(t *testing.T) {
+	mem := memory.ForProject(t.TempDir(), "p")
+	if err := mem.Append("build with make"); err != nil {
+		t.Fatal(err)
+	}
+	srv, reqs := fakeOllama(t, true, []ollama.Message{{Content: "ok"}})
+	a := New(ollama.New(srv.URL), "fake", tools.Default(), tools.NewEnv(t.TempDir()), &fakeUI{})
+	a.Memory = mem
+	if err := a.Run(context.Background(), "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if sys := (*reqs)[0].Messages[0].Content; !strings.Contains(sys, "# Memory") || !strings.Contains(sys, "- build with make") {
+		t.Fatalf("memory not in the system prompt:\n%s", sys)
 	}
 }

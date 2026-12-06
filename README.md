@@ -87,6 +87,8 @@ Ollama can also run on another machine (e.g. a PC with a GPU): point clod at it 
 clod                         # interactive session in the current directory
 clod -m llama3.1:8b          # pick a model (remembered for next time)
 clod "explain this repo"     # interactive, starting with a prompt
+clod -c                      # continue the last conversation in this folder
+clod -r                      # pick an earlier conversation to resume
 clod -p "fix the failing test" --yes      # one-shot, non-interactive
 cat err.log | clod -p "why does this fail?"
 ```
@@ -100,6 +102,9 @@ cat err.log | clod -p "why does this fail?"
 | `-yes` | approve all tool calls without asking |
 | `-text-tools` | force text-based tool calling |
 | `-max-steps` | max model calls per prompt (default 60) |
+| `-c`, `-continue` | resume the most recent conversation in this folder |
+| `-r`, `-resume` | choose an earlier conversation in this folder to resume |
+| `-no-save` | don't save the conversation |
 | `-no-stats` | don't print the stats line after answers |
 
 ### Slash commands
@@ -108,11 +113,14 @@ cat err.log | clod -p "why does this fail?"
 |---|---|
 | `/model [name]` | switch model; with no name, pick from the installed models |
 | `/models` | list installed models |
-| `/clear` | start a fresh conversation |
+| `/clear` | start a new conversation (the current one stays saved) |
+| `/remember <note>` | save a note to this project's memory |
+| `/memory` | show this project's memory and where the file is |
+| `/resume [n]` | list this folder's saved conversations and resume one |
 | `/compact [focus]` | summarize the conversation to free context (also done automatically at 80% full) |
 | `/status` | model, context usage and settings |
 | `/ctx [tokens]` | show or set `num_ctx` (e.g. `/ctx 32k`) |
-| `/init` | have the agent write a `CLOD.md` describing the project |
+| `/init` | have the agent write an `AGENTS.md` describing the project |
 | `/tools` | list tools |
 | `/yolo` | toggle auto-approve |
 | `/stats` | toggle the stats line after answers |
@@ -142,9 +150,25 @@ The folder you start clod in is the *project folder*:
 - Writing or editing a file **outside** the project folder is flagged with a warning and always asks for approval, even with `--yes`, `/yolo` or an earlier "always". In non-interactive runs it is refused.
 - A `cd` in the bash tool persists only within the project folder. A `cd` that leaves the folder applies to that one command only, so later relative paths can't end up somewhere else.
 
+### Saved conversations
+
+Every conversation is saved after each answer to `~/.local/share/clod/sessions/<folder>/` (or under `$XDG_DATA_HOME`), one JSON file per conversation, grouped by project folder.
+
+- `clod -c` continues where you left off; `clod -r` or `/resume` lets you choose. Works with `-p` too: `clod -c -p "now run the tests"`.
+- The conversation is restored exactly (including tool results), while the system prompt and the project's `AGENTS.md` are rebuilt from the current state. The current model is used, even if the conversation started with a different one.
+- Approvals given with "always" and `/yolo` are not restored. Each run asks again.
+
 ### Project instructions
 
-If the working directory has `CLOD.md` (or `CLAUDE.md` / `AGENTS.md`), it is added to the system prompt.
+If the project folder has `AGENTS.md` (or else `CLAUDE.md`), it is added to the system prompt. This file is in the repository and shared with everyone; `/init` writes one for you.
+
+### Memory
+
+Each project folder also has a personal `MEMORY.md`, loaded into every session alongside `AGENTS.md`. It is stored in `~/.local/share/clod/memory/<folder>/MEMORY.md`, outside the repository, so it's never committed.
+
+- Add notes with `/remember <note>`, e.g. how to run the tests, conventions, or corrections you'd otherwise repeat.
+- `/memory` shows the notes and the file's path. Edit or prune it with any editor.
+- Up to about 6,000 characters are loaded. If the file is larger, the oldest notes are left out.
 
 ## Works with any model
 
