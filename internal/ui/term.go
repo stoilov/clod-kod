@@ -361,7 +361,7 @@ func (t *Term) StopSpinner() {
 func firstLine(s string, n int) string {
 	lines := strings.SplitN(strings.TrimSpace(s), "\n", 2)
 	out := truncRunes(lines[0], n)
-	if len(lines) > 1 {
+	if len(lines) > 1 && !strings.HasSuffix(out, "…") {
 		out += " …"
 	}
 	return out
