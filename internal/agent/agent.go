@@ -198,11 +198,10 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 		}
 	}()
 	parseRetries := 0
-	var think *bool // set to false after a response that was only thinking
 
 	for step := 0; step < a.MaxSteps; step++ {
 		a.Messages[0].Content = a.systemPrompt()
-		req := ollama.ChatRequest{Model: a.Model, Messages: a.Messages, Options: a.options(), Think: think}
+		req := ollama.ChatRequest{Model: a.Model, Messages: a.Messages, Options: a.options()}
 		if !a.TextMode {
 			req.Tools = a.Tools.OllamaTools()
 		}
@@ -267,6 +266,16 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 				return nil
 			}
 		case len(parsed.Calls) > 0:
+			// A model with native tool support that wrote its calls as text: record them as
+			// native calls so its chat template shows proper tool results, not user messages.
+			native := !a.TextMode
+			if native {
+				last := &a.Messages[len(a.Messages)-1]
+				last.Content = ""
+				for _, c := range parsed.Calls {
+					last.ToolCalls = append(last.ToolCalls, ollama.ToolCall{Function: ollama.ToolCallFunction{Name: c.Name, Arguments: c.Args}})
+				}
+			}
 			var b strings.Builder
 			denied := false
 			for _, c := range parsed.Calls {
@@ -276,12 +285,18 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 				} else {
 					res, denied = a.execute(ctx, c.Name, c.Args)
 				}
-				fmt.Fprintf(&b, "<tool_result name=%q>\n%s\n</tool_result>\n", c.Name, res)
+				if native {
+					a.Messages = append(a.Messages, ollama.Message{Role: "tool", Content: res, ToolName: c.Name})
+				} else {
+					fmt.Fprintf(&b, "<tool_result name=%q>\n%s\n</tool_result>\n", c.Name, res)
+				}
 			}
 			for _, e := range parsed.Errors {
 				fmt.Fprintf(&b, "<tool_error>Another tool call in your reply could not be read and was NOT executed: %s</tool_error>\n", e)
 			}
-			a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: b.String()})
+			if b.Len() > 0 {
+				a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: b.String()})
+			}
 			if denied {
 				return nil
 			}
@@ -295,13 +310,6 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 			}
 			a.UI.Info("Couldn't read the model's tool call (" + parsed.Errors[0] + "). Nothing was executed; asking the model to retry.")
 			a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: parseFeedback(parsed.Errors)})
-		case strings.TrimSpace(content) == "" && strings.TrimSpace(msg.Thinking) != "" && think == nil:
-			// Small reasoning models sometimes stop after thinking, without an answer or a
-			// tool call. Ask again once with thinking turned off.
-			a.Messages = a.Messages[:len(a.Messages)-1]
-			off := false
-			think = &off
-			a.UI.Info("The model stopped after thinking without acting; retrying with thinking off.")
 		default:
 			if strings.TrimSpace(content) == "" && strings.TrimSpace(msg.Thinking) == "" {
 				a.UI.Info("(the model returned an empty response)")
