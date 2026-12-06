@@ -221,7 +221,7 @@ func runOnce(client *ollama.Client, model string, info *ollama.ShowResponse, t t
 	ui.ConfigureForModel(a, info, 0)
 	a.MaxSteps = maxSteps
 	if temp >= 0 {
-		a.Temperature = &temp
+		a.Options = map[string]any{"temperature": temp}
 	}
 	a.Reset()
 

@@ -85,8 +85,8 @@ type Agent struct {
 	AutoApprove bool
 	// MaxSteps bounds the number of model calls per user turn.
 	MaxSteps int
-	// Temperature overrides the model's sampling temperature (nil = model default).
-	Temperature *float64
+	// Options are extra Ollama model options, e.g. temperature or seed.
+	Options map[string]any
 
 	// Memory is the project's MEMORY.md, loaded into the system prompt (nil = none).
 	Memory *memory.File
@@ -106,6 +106,7 @@ type Agent struct {
 const (
 	maxRepeats      = 4
 	maxParseRetries = 2
+	maxEmptyRetries = 2
 )
 
 // New creates an agent.
@@ -150,11 +151,11 @@ func (a *Agent) systemPrompt() string {
 
 func (a *Agent) options() map[string]any {
 	opts := map[string]any{}
+	for k, v := range a.Options {
+		opts[k] = v
+	}
 	if a.NumCtx > 0 {
 		opts["num_ctx"] = a.NumCtx
-	}
-	if a.Temperature != nil {
-		opts["temperature"] = *a.Temperature
 	}
 	return opts
 }
@@ -197,7 +198,7 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 			a.UI.Stats(stats)
 		}
 	}()
-	parseRetries := 0
+	parseRetries, emptyRetries := 0, 0
 
 	for step := 0; step < a.MaxSteps; step++ {
 		a.Messages[0].Content = a.systemPrompt()
@@ -266,16 +267,6 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 				return nil
 			}
 		case len(parsed.Calls) > 0:
-			// A model with native tool support that wrote its calls as text: record them as
-			// native calls so its chat template shows proper tool results, not user messages.
-			native := !a.TextMode
-			if native {
-				last := &a.Messages[len(a.Messages)-1]
-				last.Content = ""
-				for _, c := range parsed.Calls {
-					last.ToolCalls = append(last.ToolCalls, ollama.ToolCall{Function: ollama.ToolCallFunction{Name: c.Name, Arguments: c.Args}})
-				}
-			}
 			var b strings.Builder
 			denied := false
 			for _, c := range parsed.Calls {
@@ -285,18 +276,12 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 				} else {
 					res, denied = a.execute(ctx, c.Name, c.Args)
 				}
-				if native {
-					a.Messages = append(a.Messages, ollama.Message{Role: "tool", Content: res, ToolName: c.Name})
-				} else {
-					fmt.Fprintf(&b, "<tool_result name=%q>\n%s\n</tool_result>\n", c.Name, res)
-				}
+				fmt.Fprintf(&b, "<tool_result name=%q>\n%s\n</tool_result>\n", c.Name, res)
 			}
 			for _, e := range parsed.Errors {
 				fmt.Fprintf(&b, "<tool_error>Another tool call in your reply could not be read and was NOT executed: %s</tool_error>\n", e)
 			}
-			if b.Len() > 0 {
-				a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: b.String()})
-			}
+			a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: b.String()})
 			if denied {
 				return nil
 			}
@@ -310,6 +295,12 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 			}
 			a.UI.Info("Couldn't read the model's tool call (" + parsed.Errors[0] + "). Nothing was executed; asking the model to retry.")
 			a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: parseFeedback(parsed.Errors)})
+		case strings.TrimSpace(content) == "" && len(msg.ToolCalls) == 0 && last.EvalCount > 0 && emptyRetries < maxEmptyRetries:
+			// The model generated tokens but nothing arrived: Ollama drops a native tool call
+			// it cannot parse. Ask again rather than ending the turn with no answer.
+			emptyRetries++
+			a.Messages = a.Messages[:len(a.Messages)-1]
+			a.UI.Info("(the model's reply was lost, probably an unreadable tool call; asking again)")
 		default:
 			if strings.TrimSpace(content) == "" && strings.TrimSpace(msg.Thinking) == "" {
 				a.UI.Info("(the model returned an empty response)")

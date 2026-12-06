@@ -382,3 +382,19 @@ func TestMemoryInSystemPrompt(t *testing.T) {
 		t.Fatalf("memory not in the system prompt:\n%s", sys)
 	}
 }
+
+func TestAgentRetriesLostReply(t *testing.T) {
+	// Tokens were generated but nothing arrived (Ollama dropped an unreadable tool call).
+	srv, reqs := fakeOllama(t, true, []ollama.Message{{Content: ""}, {Content: "Hi there."}})
+	ui := &fakeUI{}
+	a := New(ollama.New(srv.URL), "fake", tools.Default(), tools.NewEnv(t.TempDir()), ui)
+	if err := a.Run(context.Background(), "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*reqs) != 2 || !strings.Contains(ui.text.String(), "Hi there.") {
+		t.Fatalf("expected a retry and an answer: %d requests, text %q", len(*reqs), ui.text.String())
+	}
+	if n := len((*reqs)[1].Messages); n != 2 {
+		t.Fatalf("the lost reply should not stay in the history; got %d messages", n)
+	}
+}
