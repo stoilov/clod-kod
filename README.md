@@ -190,6 +190,16 @@ Config is stored in `~/.config/clod/config.json`.
 go test ./...
 ```
 
+### Measuring tool use with real models
+
+`clod-eval` runs the agent against an Ollama model on a few fixed tasks (create a file, run a command, read a file, edit a file, a two-step task). Every run gets a fresh temporary folder and auto-approved tools. It checks the result on disk and in the answer, and prints success counts per model:
+
+```sh
+go run ./cmd/clod-eval -models qwen2.5-coder:1.5b,qwen3:1.7b -runs 3 -v
+```
+
+Use it to check whether a change to prompts or tool calling actually helps.
+
 Layout:
 - `cmd/clod`: entry point and flags
 - `internal/ollama`: streaming HTTP client for `/api/chat`, `/api/tags` and `/api/show`
