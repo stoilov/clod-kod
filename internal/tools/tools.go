@@ -124,12 +124,6 @@ func Default() *Registry {
 	)
 }
 
-// Add registers another tool.
-func (r *Registry) Add(t Tool) {
-	r.tools = append(r.tools, t)
-	r.byKey[t.Name()] = t
-}
-
 // All returns tools in registration order.
 func (r *Registry) All() []Tool { return r.tools }
 

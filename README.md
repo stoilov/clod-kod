@@ -141,7 +141,6 @@ Other input:
 | `ls`, `glob`, `grep` | auto | explore the project (skips `.git`, `node_modules`, …) |
 | `edit` | ask | exact string replacement, shown as a diff |
 | `write` | ask | create or overwrite a file, shown as a diff |
-| `remember` | ask | save a note to the project's memory |
 | `bash` | ask | run a shell command; timeout 120s by default |
 
 ### Project folder
@@ -153,7 +152,7 @@ The folder you start clod in is the *project folder*:
 
 ### Saved conversations
 
-Every conversation is saved after each answer to `~/.local/share/clod/sessions/<folder>/` (or under `$XDG_DATA_HOME`), one JSON file per conversation, grouped by project folder. The 50 most recent per folder are kept.
+Every conversation is saved after each answer to `~/.local/share/clod/sessions/<folder>/` (or under `$XDG_DATA_HOME`), one JSON file per conversation, grouped by project folder.
 
 - `clod -c` continues where you left off; `clod -r` or `/resume` lets you choose. Works with `-p` too: `clod -c -p "now run the tests"`.
 - The conversation is restored exactly (including tool results), while the system prompt and the project's `AGENTS.md` are rebuilt from the current state. The current model is used, even if the conversation started with a different one.
@@ -167,8 +166,7 @@ If the project folder has `AGENTS.md` (or else `CLAUDE.md`), it is added to the 
 
 Each project folder also has a personal `MEMORY.md`, loaded into every session alongside `AGENTS.md`. It is stored in `~/.local/share/clod/memory/<folder>/MEMORY.md`, outside the repository, so it's never committed.
 
-- Add notes yourself with `/remember <note>`.
-- The model can save notes with the `remember` tool, for things like working build commands, conventions, or your corrections. Like file changes, it asks for approval first.
+- Add notes with `/remember <note>`, e.g. how to run the tests, conventions, or corrections you'd otherwise repeat.
 - `/memory` shows the notes and the file's path. Edit or prune it with any editor.
 - Up to about 6,000 characters are loaded. If the file is larger, the oldest notes are left out.
 

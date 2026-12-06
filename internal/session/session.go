@@ -16,16 +16,12 @@ import (
 	"github.com/stoilov/clod-kod/internal/ollama"
 )
 
-// MaxPerProject is how many sessions are kept per project folder; older ones are deleted.
-const MaxPerProject = 50
-
 // Session is a saved conversation.
 type Session struct {
 	ID      string    `json:"id"`
 	Project string    `json:"project"`
 	Model   string    `json:"model"`
 	Title   string    `json:"title"`
-	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
 	// Messages excludes the system prompt, which is rebuilt when a session is resumed.
 	Messages []ollama.Message `json:"messages"`
@@ -40,27 +36,7 @@ func New(project, model string) *Session {
 		ID:      now.Format("20060102-150405") + "-" + hex.EncodeToString(b),
 		Project: project,
 		Model:   model,
-		Created: now,
 	}
-}
-
-// UserMessages counts the messages the user typed (not tool results or notes).
-func (s *Session) UserMessages() int {
-	n := 0
-	for _, m := range s.Messages {
-		if m.Role == "user" && !IsInternal(m.Content) {
-			n++
-		}
-	}
-	return n
-}
-
-// IsInternal reports whether a user-role message was written by clod rather than the user
-// (tool results, retry notes, compaction summaries, shell output).
-func IsInternal(content string) bool {
-	return strings.HasPrefix(content, "<tool_result") || strings.HasPrefix(content, "[clod]") ||
-		strings.HasPrefix(content, "This session continues from an earlier conversation") ||
-		strings.HasPrefix(content, "I ran this shell command myself")
 }
 
 // Store keeps sessions under a base directory, one subdirectory per project folder.
@@ -94,13 +70,13 @@ func (st *Store) projectDir(project string) string {
 }
 
 // Save writes the session with the given conversation (system prompt first, as in agent.Messages).
-// Sessions without any user message are not saved.
+// Empty conversations are not saved.
 func (st *Store) Save(s *Session, messages []ollama.Message) error {
 	if len(messages) > 0 && messages[0].Role == "system" {
 		messages = messages[1:]
 	}
 	s.Messages = messages
-	if s.UserMessages() == 0 {
+	if len(messages) == 0 {
 		return nil
 	}
 	if s.Title == "" {
@@ -124,7 +100,6 @@ func (st *Store) Save(s *Session, messages []ollama.Message) error {
 	if err := os.Rename(tmp, filepath.Join(dir, s.ID+".json")); err != nil {
 		return err
 	}
-	st.prune(dir)
 	return nil
 }
 
@@ -174,30 +149,10 @@ func load(path string) (*Session, error) {
 	return &s, nil
 }
 
-func (st *Store) prune(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	var names []string
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".json") {
-			names = append(names, e.Name())
-		}
-	}
-	if len(names) <= MaxPerProject {
-		return
-	}
-	sort.Strings(names) // IDs start with a timestamp, so this is oldest first
-	for _, n := range names[:len(names)-MaxPerProject] {
-		_ = os.Remove(filepath.Join(dir, n))
-	}
-}
-
-// title is the first line of the first user message, shortened.
+// title is the first line of the first user message (always one the user typed), shortened.
 func title(messages []ollama.Message) string {
 	for _, m := range messages {
-		if m.Role == "user" && !IsInternal(m.Content) {
+		if m.Role == "user" {
 			t := strings.TrimSpace(strings.SplitN(strings.TrimSpace(m.Content), "\n", 2)[0])
 			if r := []rune(t); len(r) > 60 {
 				t = string(r[:60]) + "…"

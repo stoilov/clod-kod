@@ -209,26 +209,17 @@ func (r *REPL) Resume(s *session.Session) {
 	r.Agent.Messages = append(r.Agent.Messages, s.Messages...)
 	r.Session = s
 	t := r.Term
-	t.Printf("Resumed %s %s", t.c(bold, strconv.Quote(s.Title)), t.c(gray, fmt.Sprintf("(%s, %s, ~%d tokens)",
-		session.Ago(s.Updated), plural(s.UserMessages(), "message"), r.Agent.ContextTokens())))
+	t.Printf("Resumed %s %s", t.c(bold, strconv.Quote(s.Title)), t.c(gray, fmt.Sprintf("(%s, ~%d tokens)",
+		session.Ago(s.Updated), r.Agent.ContextTokens())))
 	if s.Model != "" && s.Model != r.Agent.Model {
 		t.Dimf("  it was started with %s; continuing with %s (/model to switch)", s.Model, r.Agent.Model)
 	}
-	// Show the last exchange so it's clear where the conversation stopped.
-	var lastUser, lastReply string
-	for _, m := range s.Messages {
-		switch {
-		case m.Role == "user" && !session.IsInternal(m.Content):
-			lastUser, lastReply = m.Content, ""
-		case m.Role == "assistant" && strings.TrimSpace(m.Content) != "":
-			lastReply = m.Content
+	// Show the last reply so it's clear where the conversation stopped.
+	for i := len(s.Messages) - 1; i >= 0; i-- {
+		if m := s.Messages[i]; m.Role == "assistant" && strings.TrimSpace(m.Content) != "" {
+			t.Dimf("  last reply: %s", firstLine(m.Content, 100))
+			break
 		}
-	}
-	if lastUser != "" {
-		t.Dimf("  > %s", firstLine(lastUser, 100))
-	}
-	if lastReply != "" {
-		t.Dimf("  %s", firstLine(lastReply, 100))
 	}
 	r.contextWarning()
 }
@@ -265,7 +256,7 @@ func (r *REPL) PickSession(arg string) *session.Session {
 				t.Dimf("  … %d older", len(list)-show)
 				break
 			}
-			t.Printf("  %2d. %s %s", i+1, s.Title, t.c(gray, fmt.Sprintf("· %s · %s · %s", session.Ago(s.Updated), plural(s.UserMessages(), "message"), s.Model)))
+			t.Printf("  %2d. %s %s", i+1, s.Title, t.c(gray, fmt.Sprintf("· %s · %s", session.Ago(s.Updated), s.Model)))
 		}
 		if !t.Interactive {
 			return nil
@@ -310,19 +301,12 @@ func (r *REPL) cmdMemory(string) bool {
 	}
 	content := r.Agent.Memory.Load()
 	if content == "" {
-		t.Printf("No memory yet. Add notes with /remember <note>; the model can also save notes (with your approval).")
+		t.Printf("No memory yet. Add notes with /remember <note>.")
 	} else {
 		t.Printf("%s", content)
 	}
 	t.Dimf("file: %s (edit it with any editor)", r.Agent.Memory.Path)
 	return false
-}
-
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return fmt.Sprintf("%d %ss", n, word)
 }
 
 func (r *REPL) cmdResume(arg string) bool {

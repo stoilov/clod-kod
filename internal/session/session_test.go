@@ -1,7 +1,6 @@
 package session
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -30,7 +29,7 @@ func TestSaveListLatest(t *testing.T) {
 		t.Fatal(err)
 	}
 	if list, _ := st.List(project); len(list) != 0 {
-		t.Fatalf("a session without user messages was saved: %d", len(list))
+		t.Fatalf("an empty session was saved: %d", len(list))
 	}
 
 	a := New(project, "m1")
@@ -54,9 +53,6 @@ func TestSaveListLatest(t *testing.T) {
 	if list[0].Messages[0].Role != "user" {
 		t.Fatal("system prompt was saved")
 	}
-	if n := list[0].UserMessages(); n != 2 {
-		t.Fatalf("UserMessages = %d, want 2", n)
-	}
 	if latest, _ := st.Latest(project); latest.ID != b.ID {
 		t.Fatalf("Latest = %s, want %s", latest.ID, b.ID)
 	}
@@ -69,34 +65,8 @@ func TestSaveListLatest(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, _ = st.List(project)
-	if len(list) != 2 || list[0].ID != a.ID || list[0].UserMessages() != 2 {
+	if len(list) != 2 || list[0].ID != a.ID || len(list[0].Messages) != 4 {
 		t.Fatalf("re-save did not update in place: %d sessions, first %s", len(list), list[0].ID)
-	}
-}
-
-func TestInternalMessagesNotCounted(t *testing.T) {
-	s := &Session{Messages: []ollama.Message{
-		{Role: "user", Content: "<tool_result name=\"ls\">x</tool_result>"},
-		{Role: "user", Content: "[clod] Your tool call could not be read"},
-		{Role: "user", Content: "real question"},
-	}}
-	if s.UserMessages() != 1 {
-		t.Fatalf("UserMessages = %d, want 1", s.UserMessages())
-	}
-}
-
-func TestPrune(t *testing.T) {
-	st := &Store{Dir: t.TempDir()}
-	for i := 0; i < MaxPerProject+5; i++ {
-		s := New("/p", "m")
-		s.ID = fmt.Sprintf("20260101-0000%02d-%04d", i%60, i)
-		if err := st.Save(s, conv("q")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	entries, _ := os.ReadDir(filepath.Dir(filepath.Join(st.projectDir("/p"), "x")))
-	if len(entries) != MaxPerProject {
-		t.Fatalf("kept %d sessions, want %d", len(entries), MaxPerProject)
 	}
 }
 

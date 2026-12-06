@@ -92,11 +92,8 @@ func run() int {
 		return 1
 	}
 
-	reg := tools.Default()
-	mem := memory.ForProject(session.DataDir(), session.ProjectKey(cwd))
-	reg.Add(tools.RememberTool{Append: mem.Append})
-	ag := agent.New(client, name, reg, tools.NewEnv(cwd), term)
-	ag.Memory = mem
+	ag := agent.New(client, name, tools.Default(), tools.NewEnv(cwd), term)
+	ag.Memory = memory.ForProject(session.DataDir(), session.ProjectKey(cwd))
 	ag.MaxSteps = *maxSteps
 	ag.AutoApprove = *yes
 

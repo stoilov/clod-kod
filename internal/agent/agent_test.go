@@ -15,7 +15,6 @@ import (
 
 	"github.com/stoilov/clod-kod/internal/memory"
 	"github.com/stoilov/clod-kod/internal/ollama"
-	"github.com/stoilov/clod-kod/internal/session"
 	"github.com/stoilov/clod-kod/internal/tools"
 )
 
@@ -368,46 +367,18 @@ func TestOutsideProjectAlwaysAsks(t *testing.T) {
 	}
 }
 
-// Saved sessions tell the user's messages apart from clod's own by their opening text.
-func TestInternalMessagesRecognisedBySessions(t *testing.T) {
-	srv, _ := fakeOllama(t, true, []ollama.Message{{Content: "summary of the work"}})
-	a := New(ollama.New(srv.URL), "fake", tools.Default(), tools.NewEnv(t.TempDir()), &fakeUI{})
-	a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: "hi"}, ollama.Message{Role: "assistant", Content: "hello"})
-	if err := a.Compact(context.Background(), ""); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []string{a.Messages[1].Content, parseFeedback([]string{"x"}), "<tool_result name=\"ls\">\n.\n</tool_result>"} {
-		if !session.IsInternal(c) {
-			t.Errorf("not recognised as internal: %.60q", c)
-		}
-	}
-}
-
-func TestMemoryLoadedAndRememberToolAsks(t *testing.T) {
+func TestMemoryInSystemPrompt(t *testing.T) {
 	mem := memory.ForProject(t.TempDir(), "p")
 	if err := mem.Append("build with make"); err != nil {
 		t.Fatal(err)
 	}
-	srv, reqs := fakeOllama(t, true, []ollama.Message{
-		{ToolCalls: []ollama.ToolCall{{Function: ollama.ToolCallFunction{Name: "remember",
-			Arguments: json.RawMessage(`{"note":"tests need -race"}`)}}}},
-		{Content: "Noted."},
-	})
-	reg := tools.Default()
-	reg.Add(tools.RememberTool{Append: mem.Append})
-	ui := &fakeUI{}
-	a := New(ollama.New(srv.URL), "fake", reg, tools.NewEnv(t.TempDir()), ui)
+	srv, reqs := fakeOllama(t, true, []ollama.Message{{Content: "ok"}})
+	a := New(ollama.New(srv.URL), "fake", tools.Default(), tools.NewEnv(t.TempDir()), &fakeUI{})
 	a.Memory = mem
-	if err := a.Run(context.Background(), "remember that tests need -race"); err != nil {
+	if err := a.Run(context.Background(), "hi"); err != nil {
 		t.Fatal(err)
 	}
 	if sys := (*reqs)[0].Messages[0].Content; !strings.Contains(sys, "# Memory") || !strings.Contains(sys, "- build with make") {
 		t.Fatalf("memory not in the system prompt:\n%s", sys)
-	}
-	if len(ui.approvals) != 1 || ui.approvals[0].Tool != "remember" || ui.approvals[0].Summary != "tests need -race" {
-		t.Fatalf("remember did not ask for approval: %+v", ui.approvals)
-	}
-	if !strings.Contains(mem.Load(), "- tests need -race") {
-		t.Fatalf("note not saved: %q", mem.Load())
 	}
 }
