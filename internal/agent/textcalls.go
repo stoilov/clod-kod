@@ -2,6 +2,8 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"regexp"
 	"strings"
 )
@@ -12,60 +14,123 @@ type TextCall struct {
 	Args json.RawMessage
 }
 
-var fencedJSON = regexp.MustCompile("(?s)```(?:json|tool_call|tool)?\\s*\\n(\\{.*?\\})\\s*```")
+// ParseResult is the outcome of scanning model text for tool calls.
+type ParseResult struct {
+	Calls []TextCall
+	// Errors describe tool calls the model clearly attempted but that could not be read.
+	Errors []string
+}
+
+var (
+	fencedJSON = regexp.MustCompile("(?s)```(?:json|tool_call|tool)?[ \\t]*\\n(\\{.*?\\})\\s*```")
+	callName   = regexp.MustCompile(`"(?:name|tool)"\s*:\s*"([A-Za-z_][A-Za-z0-9_]*)"`)
+)
 
 // ParseTextCalls extracts tool calls written as text, for models without native tool calling
 // (or models that write calls into their content anyway). It recognises:
 //   - <tool_call>{"name": ..., "arguments": {...}}</tool_call> blocks (closing tag optional at the end)
 //   - fenced ```json blocks holding such an object
 //   - a reply that consists solely of such an object
-func ParseTextCalls(content string) []TextCall {
-	var calls []TextCall
-	rest := content
-	for {
-		i := strings.Index(rest, "<tool_call>")
-		if i < 0 {
-			break
+//
+// Slightly malformed JSON (Python triple-quoted strings, raw newlines inside strings, trailing
+// commas) is repaired. Outside <tool_call> blocks only calls naming a known tool (isTool) are
+// accepted, so example JSON in an explanation is not executed.
+func ParseTextCalls(content string, isTool func(string) bool) ParseResult {
+	var res ParseResult
+	if strings.Contains(content, "<tool_call>") {
+		rest := content
+		for {
+			i := strings.Index(rest, "<tool_call>")
+			if i < 0 {
+				break
+			}
+			rest = rest[i+len("<tool_call>"):]
+			body := rest
+			if j := strings.Index(rest, "</tool_call>"); j >= 0 {
+				body = rest[:j]
+				rest = rest[j+len("</tool_call>"):]
+			} else {
+				rest = ""
+			}
+			calls, err := decodeCalls(body)
+			if err != nil {
+				res.Errors = append(res.Errors, "a <tool_call> block is not valid JSON: "+err.Error())
+			}
+			res.Calls = append(res.Calls, calls...)
 		}
-		rest = rest[i+len("<tool_call>"):]
-		body := rest
-		if j := strings.Index(rest, "</tool_call>"); j >= 0 {
-			body = rest[:j]
-			rest = rest[j+len("</tool_call>"):]
-		} else {
-			rest = ""
-		}
-		calls = append(calls, parseCallObjects(body)...)
+		return res
 	}
-	if len(calls) > 0 {
-		return calls
-	}
+
+	candidates := []string{}
 	for _, m := range fencedJSON.FindAllStringSubmatch(content, -1) {
-		calls = append(calls, parseCallObjects(m[1])...)
+		candidates = append(candidates, m[1])
 	}
-	if len(calls) > 0 {
-		return calls
+	if len(candidates) == 0 {
+		trimmed := strings.TrimSpace(content)
+		if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") {
+			candidates = append(candidates, trimmed)
+		}
 	}
-	trimmed := strings.TrimSpace(content)
-	if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") {
-		return parseCallObjects(trimmed)
+	for _, c := range candidates {
+		if !mentionsTool(c, isTool) {
+			continue
+		}
+		calls, err := decodeCalls(c)
+		for _, call := range calls {
+			if isTool(call.Name) {
+				res.Calls = append(res.Calls, call)
+			}
+		}
+		if err != nil {
+			res.Errors = append(res.Errors, "a tool call in a code block is not valid JSON: "+err.Error())
+		}
 	}
-	return nil
+	return res
 }
 
-// parseCallObjects decodes one or more JSON call objects (or an array of them) from s.
-func parseCallObjects(s string) []TextCall {
+// mentionsTool reports whether s contains a "name": "<known tool>" pair.
+func mentionsTool(s string, isTool func(string) bool) bool {
+	for _, m := range callName.FindAllStringSubmatch(s, -1) {
+		if isTool(m[1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// decodeCalls parses call objects from s, repairing common JSON mistakes if needed.
+func decodeCalls(s string) ([]TextCall, error) {
 	s = strings.TrimSpace(s)
 	s = strings.TrimPrefix(s, "```json")
 	s = strings.TrimPrefix(s, "```")
 	s = strings.TrimSuffix(s, "```")
+	calls, err := parseCallObjects(s)
+	if err == nil {
+		return calls, nil
+	}
+	if repaired, rerr := parseCallObjects(RepairJSON(s)); rerr == nil {
+		return repaired, nil
+	}
+	return calls, err
+}
+
+// parseCallObjects decodes one or more JSON call objects (or an array of them) from s.
+func parseCallObjects(s string) ([]TextCall, error) {
 	var out []TextCall
 	dec := json.NewDecoder(strings.NewReader(s))
+	decoded := 0
 	for {
 		var v any
 		if err := dec.Decode(&v); err != nil {
-			break
+			if err == io.EOF {
+				break
+			}
+			if decoded == 0 {
+				return nil, err
+			}
+			break // trailing text after valid objects is fine
 		}
+		decoded++
 		switch x := v.(type) {
 		case map[string]any:
 			if c, ok := toCall(x); ok {
@@ -81,7 +146,53 @@ func parseCallObjects(s string) []TextCall {
 			}
 		}
 	}
-	return out
+	if decoded == 0 {
+		return nil, errors.New("no JSON object found")
+	}
+	return out, nil
+}
+
+var (
+	tripleQuoted  = regexp.MustCompile(`(?s)""".*?"""|'''.*?'''`)
+	trailingComma = regexp.MustCompile(`,(\s*[}\]])`)
+)
+
+// RepairJSON fixes mistakes models commonly make when writing JSON by hand:
+// Python triple-quoted strings, raw newlines/tabs inside strings, and trailing commas.
+func RepairJSON(s string) string {
+	s = tripleQuoted.ReplaceAllStringFunc(s, func(m string) string {
+		inner := m[3 : len(m)-3]
+		inner = strings.TrimPrefix(inner, "\n")
+		b, _ := json.Marshal(inner)
+		return string(b)
+	})
+	var b strings.Builder
+	inStr, esc := false, false
+	for _, r := range s {
+		if inStr {
+			switch {
+			case esc:
+				esc = false
+			case r == '\\':
+				esc = true
+			case r == '"':
+				inStr = false
+			case r == '\n':
+				b.WriteString(`\n`)
+				continue
+			case r == '\r':
+				b.WriteString(`\r`)
+				continue
+			case r == '\t':
+				b.WriteString(`\t`)
+				continue
+			}
+		} else if r == '"' {
+			inStr = true
+		}
+		b.WriteRune(r)
+	}
+	return trailingComma.ReplaceAllString(b.String(), "$1")
 }
 
 func toCall(m map[string]any) (TextCall, bool) {

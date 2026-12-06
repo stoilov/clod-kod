@@ -148,3 +148,39 @@ func TestRegistryAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestBashCdStaysInProject(t *testing.T) {
+	env := setup(t)
+	root := env.Cwd
+	out := run(t, BashTool{}, env, `{"command":"cd src"}`)
+	if env.Cwd != filepath.Join(root, "src") || strings.TrimSpace(out) != "(no output)" {
+		t.Fatalf("cd inside project should persist: cwd=%s out=%q", env.Cwd, out)
+	}
+	out = run(t, BashTool{}, env, `{"command":"cd / && pwd"}`)
+	if env.Cwd != filepath.Join(root, "src") {
+		t.Fatalf("cd outside project persisted: %s", env.Cwd)
+	}
+	if !strings.Contains(out, "does not persist") {
+		t.Fatalf("no note about the reverted cd: %q", out)
+	}
+	run(t, BashTool{}, env, `{"command":"cd .."}`)
+	if env.Cwd != root {
+		t.Fatalf("cd back to the root should work: %s", env.Cwd)
+	}
+}
+
+func TestEnvRelAndInRoot(t *testing.T) {
+	env := NewEnv(t.TempDir())
+	in := filepath.Join(env.Root, "a", "b.go")
+	if !env.InRoot(in) || env.Rel(in) != filepath.Join("a", "b.go") {
+		t.Fatalf("inside path: InRoot=%v Rel=%q", env.InRoot(in), env.Rel(in))
+	}
+	out := filepath.Join(filepath.Dir(env.Root), "other.go")
+	if env.InRoot(out) || env.Rel(out) != out {
+		t.Fatalf("outside path: InRoot=%v Rel=%q", env.InRoot(out), env.Rel(out))
+	}
+	sibling := env.Root + "-evil/x"
+	if env.InRoot(sibling) {
+		t.Fatal("sibling folder with the same prefix counted as inside")
+	}
+}

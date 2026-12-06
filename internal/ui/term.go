@@ -44,6 +44,8 @@ type Term struct {
 	Color        bool
 	Interactive  bool // stdin is a terminal
 	ShowThinking bool
+	// ShowStats prints a token/speed/context line after each answer.
+	ShowStats bool
 	// AutoDeny denies permission prompts instead of asking (non-interactive runs without --yes).
 	AutoDeny bool
 
@@ -62,6 +64,7 @@ func NewTerm() *Term {
 		Color:        isTerminal(os.Stdout) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb",
 		Interactive:  isTerminal(os.Stdin),
 		ShowThinking: true,
+		ShowStats:    true,
 		atBOL:        true,
 	}
 	return t
@@ -211,10 +214,17 @@ func (t *Term) ToolResult(name, result string, err error) {
 	t.StartSpinner()
 }
 
-func (t *Term) Approve(name, summary, preview string) agent.Approval {
+func (t *Term) Approve(req agent.ApprovalRequest) agent.Approval {
 	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	name, summary, preview := req.Tool, req.Summary, req.Preview
+	if req.Path != "" {
+		t.write("    " + t.c(gray, "file: ") + req.Path + "\n")
+	}
+	if req.OutsideRoot {
+		t.write("    " + t.c(bold+red, "⚠ outside the project folder ") + t.c(red, req.Root) + "\n")
+	}
 	if preview != "" {
 		for _, l := range strings.Split(preview, "\n") {
 			switch {
@@ -232,7 +242,11 @@ func (t *Term) Approve(name, summary, preview string) agent.Approval {
 		}
 	}
 	if t.AutoDeny || !t.Interactive {
-		t.write(t.c(yellow, "  Permission denied (non-interactive; use --yes to allow tools)") + "\n")
+		reason := "non-interactive; use --yes to allow tools"
+		if req.OutsideRoot {
+			reason = "non-interactive, and the file is outside the project folder"
+		}
+		t.write(t.c(yellow, "  Permission denied ("+reason+")") + "\n")
 		return agent.Deny
 	}
 	for {
@@ -261,6 +275,43 @@ func (t *Term) Info(s string) {
 	defer t.mu.Unlock()
 	t.newline()
 	t.write(t.c(yellow, s) + "\n")
+}
+
+func (t *Term) Stats(s agent.TurnStats) {
+	if !t.ShowStats {
+		return
+	}
+	t.StopSpinner()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.newline()
+	t.write(t.c(gray, FormatStats(s)) + "\n")
+}
+
+// FormatStats renders turn statistics as one line, e.g.
+// "169 tokens · 25.6 tok/s · 7.1s · context ~2.4K / 16K (15%)".
+func FormatStats(s agent.TurnStats) string {
+	parts := []string{fmt.Sprintf("%d tokens", s.OutputTokens)}
+	if tps := s.TokensPerSecond(); tps > 0 {
+		parts = append(parts, fmt.Sprintf("%.1f tok/s", tps))
+	}
+	parts = append(parts, fmt.Sprintf("%.1fs", s.Wall.Seconds()))
+	if s.Calls > 1 {
+		parts = append(parts, fmt.Sprintf("%d model calls", s.Calls))
+	}
+	ctx := "context ~" + kTokens(s.ContextTokens)
+	if s.NumCtx > 0 {
+		ctx += fmt.Sprintf(" / %s (%d%%)", kTokens(s.NumCtx), s.ContextTokens*100/s.NumCtx)
+	}
+	parts = append(parts, ctx)
+	return strings.Join(parts, " · ")
+}
+
+func kTokens(n int) string {
+	if n < 1000 {
+		return fmt.Sprintf("%d", n)
+	}
+	return fmt.Sprintf("%.1fK", float64(n)/1000)
 }
 
 // --- spinner ---

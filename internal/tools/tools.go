@@ -17,7 +17,10 @@ const MaxOutput = 30000
 
 // Env is the shared state tools operate on.
 type Env struct {
-	// Cwd is the working directory. The bash tool updates it when the command changes directory.
+	// Root is the project folder clod was started in. It does not change.
+	Root string
+	// Cwd is the working directory. The bash tool updates it when a command changes directory,
+	// but only within Root.
 	Cwd string
 	// ReadFiles tracks files the model has read, so edits to unread files can be rejected.
 	ReadFiles map[string]bool
@@ -25,7 +28,17 @@ type Env struct {
 
 // NewEnv returns an Env rooted at cwd.
 func NewEnv(cwd string) *Env {
-	return &Env{Cwd: cwd, ReadFiles: map[string]bool{}}
+	return &Env{Root: cwd, Cwd: cwd, ReadFiles: map[string]bool{}}
+}
+
+// InRoot reports whether the absolute path p is inside the project folder.
+func (e *Env) InRoot(p string) bool {
+	return within(e.Root, p)
+}
+
+func within(root, p string) bool {
+	r, err := filepath.Rel(root, p)
+	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) && !filepath.IsAbs(r)
 }
 
 // Abs resolves p relative to the working directory.
@@ -40,10 +53,12 @@ func (e *Env) Abs(p string) string {
 	return filepath.Clean(p)
 }
 
-// Rel returns p relative to the working directory when it is inside it.
+// Rel returns p relative to the working directory when it is inside it, otherwise absolute.
 func (e *Env) Rel(p string) string {
-	if r, err := filepath.Rel(e.Cwd, p); err == nil && !strings.HasPrefix(r, "..") {
-		return r
+	if within(e.Cwd, p) {
+		if r, err := filepath.Rel(e.Cwd, p); err == nil {
+			return r
+		}
 	}
 	return p
 }
@@ -68,6 +83,11 @@ type Tool interface {
 	// Summary is a short human-readable description of a call, shown in the UI.
 	Summary(env *Env, args json.RawMessage) string
 	Run(ctx context.Context, env *Env, args json.RawMessage) (string, error)
+}
+
+// PathTool is implemented by tools that modify a file; it returns the absolute target path.
+type PathTool interface {
+	TargetPath(env *Env, args json.RawMessage) string
 }
 
 // Previewer is implemented by tools that can show a detailed preview (e.g. a diff) before approval.

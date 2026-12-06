@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/stoilov/clod-kod/internal/ollama"
 	"github.com/stoilov/clod-kod/internal/tools"
@@ -21,6 +22,37 @@ const (
 	AllowAlways
 )
 
+// ApprovalRequest describes a tool call that needs the user's permission.
+type ApprovalRequest struct {
+	Tool    string
+	Summary string
+	// Preview is an optional diff of the change.
+	Preview string
+	// Path is the absolute file the call modifies ("" if not a file tool).
+	Path string
+	// OutsideRoot is set when Path is outside the project folder (Root).
+	OutsideRoot bool
+	Root        string
+}
+
+// TurnStats summarises the model calls made for one user message.
+type TurnStats struct {
+	Calls         int           // model requests
+	OutputTokens  int           // tokens generated
+	GenDuration   time.Duration // time spent generating output tokens
+	Wall          time.Duration // total wall-clock time, including tools and approvals
+	ContextTokens int           // estimated tokens in the conversation now
+	NumCtx        int           // context window
+}
+
+// TokensPerSecond returns the generation speed.
+func (s TurnStats) TokensPerSecond() float64 {
+	if s.GenDuration <= 0 {
+		return 0
+	}
+	return float64(s.OutputTokens) / s.GenDuration.Seconds()
+}
+
 // UI receives events from the agent and answers permission prompts.
 type UI interface {
 	AssistantText(s string)
@@ -29,8 +61,10 @@ type UI interface {
 	EndMessage()
 	ToolStart(name, summary string)
 	ToolResult(name, result string, err error)
-	Approve(name, summary, preview string) Approval
+	Approve(req ApprovalRequest) Approval
 	Info(s string)
+	// Stats is called at the end of each user turn that reached the model.
+	Stats(s TurnStats)
 }
 
 // Agent holds a conversation with a model and executes its tool calls.
@@ -46,7 +80,7 @@ type Agent struct {
 	// TextMode makes the agent describe tools in the prompt and parse calls from text,
 	// for models without native tool support.
 	TextMode bool
-	// AutoApprove skips permission prompts.
+	// AutoApprove skips permission prompts (except for files outside the project folder).
 	AutoApprove bool
 	// MaxSteps bounds the number of model calls per user turn.
 	MaxSteps int
@@ -62,6 +96,11 @@ type Agent struct {
 	PromptTokens int
 	OutputTokens int
 }
+
+const (
+	maxRepeats      = 4
+	maxParseRetries = 2
+)
 
 // New creates an agent.
 func New(client *ollama.Client, model string, reg *tools.Registry, env *tools.Env, ui UI) *Agent {
@@ -106,6 +145,11 @@ func (a *Agent) options() map[string]any {
 	return nil
 }
 
+func (a *Agent) isTool(name string) bool {
+	_, ok := a.Tools.Get(name)
+	return ok
+}
+
 // ContextTokens estimates how many tokens the conversation currently uses.
 func (a *Agent) ContextTokens() int {
 	chars := 0
@@ -128,6 +172,18 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 	}
 	a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: input})
 	a.lastCall, a.repeatCount = "", 0
+
+	stats := TurnStats{}
+	start := time.Now()
+	defer func() {
+		if stats.Calls > 0 {
+			stats.Wall = time.Since(start)
+			stats.ContextTokens = a.ContextTokens()
+			stats.NumCtx = a.NumCtx
+			a.UI.Stats(stats)
+		}
+	}()
+	parseRetries := 0
 
 	for step := 0; step < a.MaxSteps; step++ {
 		a.Messages[0].Content = a.systemPrompt()
@@ -169,11 +225,14 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 			return err
 		}
 		a.PromptTokens, a.OutputTokens = last.PromptEvalCount, last.EvalCount
+		stats.Calls++
+		stats.OutputTokens += last.EvalCount
+		stats.GenDuration += time.Duration(last.EvalDuration)
 
 		content := StripThink(msg.Content)
-		var textCalls []TextCall
+		var parsed ParseResult
 		if len(msg.ToolCalls) == 0 {
-			textCalls = ParseTextCalls(content)
+			parsed = ParseTextCalls(content, a.isTool)
 		}
 		a.Messages = append(a.Messages, ollama.Message{Role: "assistant", Content: content, ToolCalls: msg.ToolCalls})
 
@@ -192,10 +251,10 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 			if denied {
 				return nil
 			}
-		case len(textCalls) > 0:
+		case len(parsed.Calls) > 0:
 			var b strings.Builder
 			denied := false
-			for _, c := range textCalls {
+			for _, c := range parsed.Calls {
 				var res string
 				if denied {
 					res = "Skipped: the user denied an earlier tool call."
@@ -204,10 +263,23 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 				}
 				fmt.Fprintf(&b, "<tool_result name=%q>\n%s\n</tool_result>\n", c.Name, res)
 			}
+			for _, e := range parsed.Errors {
+				fmt.Fprintf(&b, "<tool_error>Another tool call in your reply could not be read and was NOT executed: %s</tool_error>\n", e)
+			}
 			a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: b.String()})
 			if denied {
 				return nil
 			}
+		case len(parsed.Errors) > 0:
+			// The model tried to call a tool but wrote it wrongly. Tell it, rather than treating
+			// the attempt as a normal answer (which leads to claims of edits that never happened).
+			parseRetries++
+			if parseRetries > maxParseRetries {
+				a.UI.Info("The model's tool call still could not be read; stopping this turn. Nothing was executed.")
+				return nil
+			}
+			a.UI.Info("Couldn't read the model's tool call (" + parsed.Errors[0] + "). Nothing was executed; asking the model to retry.")
+			a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: parseFeedback(parsed.Errors)})
 		default:
 			if strings.TrimSpace(content) == "" && strings.TrimSpace(msg.Thinking) == "" {
 				a.UI.Info("(the model returned an empty response)")
@@ -220,6 +292,20 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 	}
 	a.UI.Info(fmt.Sprintf("Stopped after %d steps. Send a message to continue.", a.MaxSteps))
 	return nil
+}
+
+func parseFeedback(errs []string) string {
+	var b strings.Builder
+	b.WriteString("[clod] Your tool call could not be read, so NOTHING was executed (no file was written, no command was run):\n")
+	for _, e := range errs {
+		b.WriteString("- " + e + "\n")
+	}
+	b.WriteString("Write the call again as strict JSON, for example:\n" +
+		"<tool_call>\n" +
+		`{"name": "write", "arguments": {"path": "hello.py", "content": "print('hi')\n"}}` + "\n" +
+		"</tool_call>\n" +
+		`Use only double-quoted JSON strings (no """ or ''' strings) and write newlines inside strings as \n.`)
+	return b.String()
 }
 
 // execute runs one tool call, asking for permission when required.
@@ -253,15 +339,28 @@ func (a *Agent) execute(ctx context.Context, name string, args json.RawMessage) 
 
 	a.UI.ToolStart(t.Name(), summary)
 
-	if !t.ReadOnly() && !a.AutoApprove && !a.allowed[t.Name()] {
-		preview := ""
+	req := ApprovalRequest{Tool: t.Name(), Summary: summary, Root: a.Env.Root}
+	if pt, ok := t.(tools.PathTool); ok {
+		req.Path = pt.TargetPath(a.Env, args)
+		req.OutsideRoot = req.Path != "" && !a.Env.InRoot(req.Path)
+	}
+	// Changes outside the project folder always ask, even with auto-approve or "always".
+	if !t.ReadOnly() && (req.OutsideRoot || !a.AutoApprove && !a.allowed[t.Name()]) {
 		if p, ok := t.(tools.Previewer); ok {
-			preview = p.Preview(a.Env, args)
+			req.Preview = p.Preview(a.Env, args)
 		}
-		switch a.UI.Approve(t.Name(), summary, preview) {
+		ans := a.UI.Approve(req)
+		if ans == AllowAlways && req.OutsideRoot {
+			ans = AllowOnce // "always" only covers files inside the project folder
+		}
+		switch ans {
 		case Deny:
 			a.UI.ToolResult(t.Name(), "", errors.New("denied by user"))
-			return "The user denied this tool call. Stop and wait for the user's instructions.", true
+			msg := "The user denied this tool call. Stop and wait for the user's instructions."
+			if req.OutsideRoot {
+				msg += fmt.Sprintf(" (%s is outside the project folder %s.)", req.Path, a.Env.Root)
+			}
+			return msg, true
 		case AllowAlways:
 			a.allowed[t.Name()] = true
 		}
@@ -277,8 +376,6 @@ func (a *Agent) execute(ctx context.Context, name string, args json.RawMessage) 
 	}
 	return out, false
 }
-
-const maxRepeats = 4
 
 // canonicalJSON normalises arguments so equivalent calls compare equal.
 func canonicalJSON(raw json.RawMessage) string {

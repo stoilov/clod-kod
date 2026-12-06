@@ -129,6 +129,11 @@ func (WriteTool) Summary(env *Env, raw json.RawMessage) string {
 	_ = decodeArgs(raw, &a)
 	return fmt.Sprintf("%s (%d lines)", env.Rel(env.Abs(a.Path)), strings.Count(a.Content, "\n")+1)
 }
+func (WriteTool) TargetPath(env *Env, raw json.RawMessage) string {
+	var a writeArgs
+	_ = decodeArgs(raw, &a)
+	return env.Abs(a.Path)
+}
 func (WriteTool) Preview(env *Env, raw json.RawMessage) string {
 	var a writeArgs
 	if decodeArgs(raw, &a) != nil {
@@ -198,6 +203,11 @@ func (EditTool) Summary(env *Env, raw json.RawMessage) string {
 	var a editArgs
 	_ = decodeArgs(raw, &a)
 	return env.Rel(env.Abs(a.Path))
+}
+func (EditTool) TargetPath(env *Env, raw json.RawMessage) string {
+	var a editArgs
+	_ = decodeArgs(raw, &a)
+	return env.Abs(a.Path)
 }
 func (EditTool) Preview(env *Env, raw json.RawMessage) string {
 	var a editArgs
