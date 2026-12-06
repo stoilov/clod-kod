@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stoilov/clod-kod/internal/ollama"
+	"github.com/stoilov/clod-kod/internal/session"
 	"github.com/stoilov/clod-kod/internal/tools"
 )
 
@@ -363,5 +364,20 @@ func TestOutsideProjectAlwaysAsks(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err == nil {
 		t.Fatal("denied outside write was executed")
+	}
+}
+
+// Saved sessions tell the user's messages apart from clod's own by their opening text.
+func TestInternalMessagesRecognisedBySessions(t *testing.T) {
+	srv, _ := fakeOllama(t, true, []ollama.Message{{Content: "summary of the work"}})
+	a := New(ollama.New(srv.URL), "fake", tools.Default(), tools.NewEnv(t.TempDir()), &fakeUI{})
+	a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: "hi"}, ollama.Message{Role: "assistant", Content: "hello"})
+	if err := a.Compact(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{a.Messages[1].Content, parseFeedback([]string{"x"}), "<tool_result name=\"ls\">\n.\n</tool_result>"} {
+		if !session.IsInternal(c) {
+			t.Errorf("not recognised as internal: %.60q", c)
+		}
 	}
 }

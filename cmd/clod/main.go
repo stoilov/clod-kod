@@ -15,6 +15,7 @@ import (
 	"github.com/stoilov/clod-kod/internal/agent"
 	"github.com/stoilov/clod-kod/internal/config"
 	"github.com/stoilov/clod-kod/internal/ollama"
+	"github.com/stoilov/clod-kod/internal/session"
 	"github.com/stoilov/clod-kod/internal/tools"
 	"github.com/stoilov/clod-kod/internal/ui"
 )
@@ -35,9 +36,14 @@ func run() int {
 		textTools = flag.Bool("text-tools", false, "force text-based tool calling instead of native tools")
 		noStats   = flag.Bool("no-stats", false, "don't print the tokens/speed/context line after answers")
 		maxSteps  = flag.Int("max-steps", 60, "maximum model calls per prompt")
+		cont      = flag.Bool("continue", false, "resume the most recent conversation in this folder")
+		resume    = flag.Bool("resume", false, "choose an earlier conversation in this folder to resume")
+		noSave    = flag.Bool("no-save", false, "don't save the conversation")
 		version   = flag.Bool("version", false, "print version and exit")
 	)
 	flag.StringVar(model, "m", "", "shorthand for -model")
+	flag.BoolVar(cont, "c", false, "shorthand for -continue")
+	flag.BoolVar(resume, "r", false, "shorthand for -resume")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "clod %s — a terminal coding agent for local Ollama models\n\n", ui.Version)
 		fmt.Fprintf(os.Stderr, "Usage:\n  clod [flags] [initial prompt]\n  clod -p \"prompt\" [flags]   (non-interactive)\n\nFlags:\n")
@@ -109,6 +115,27 @@ func run() int {
 	}
 
 	repl := &ui.REPL{Term: term, Agent: ag, Client: client, Config: cfg}
+	if !*noSave {
+		repl.Sessions = &session.Store{Dir: session.DefaultDir()}
+	}
+	oneShot := *prompt != "" || !term.Interactive && strings.TrimSpace(strings.Join(flag.Args(), "")) != ""
+	if !oneShot {
+		repl.Banner()
+	}
+	switch {
+	case *cont && repl.Sessions != nil:
+		if s, err := repl.Sessions.Latest(ag.Env.Root); err != nil {
+			term.Errorf("%v", err)
+		} else if s == nil {
+			term.Info("No earlier conversation in this folder; starting a new one.")
+		} else {
+			repl.Resume(s)
+		}
+	case *resume:
+		if s := repl.PickSession(""); s != nil {
+			repl.Resume(s)
+		}
+	}
 
 	initial := strings.TrimSpace(strings.Join(flag.Args(), " "))
 	if *prompt != "" || !term.Interactive && initial != "" {
@@ -130,7 +157,6 @@ func run() int {
 	}
 
 	if initial != "" {
-		repl.Banner()
 		repl.RunPrompt(initial)
 		repl.Term.Printf("")
 	}

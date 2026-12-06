@@ -16,6 +16,7 @@ import (
 	"github.com/stoilov/clod-kod/internal/agent"
 	"github.com/stoilov/clod-kod/internal/config"
 	"github.com/stoilov/clod-kod/internal/ollama"
+	"github.com/stoilov/clod-kod/internal/session"
 	"github.com/stoilov/clod-kod/internal/tools"
 )
 
@@ -28,6 +29,10 @@ type REPL struct {
 	Agent  *agent.Agent
 	Client *ollama.Client
 	Config config.Config
+
+	// Sessions saves the conversation after every turn; nil disables saving.
+	Sessions *session.Store
+	Session  *session.Session
 
 	mu        sync.Mutex
 	cancel    context.CancelFunc
@@ -49,7 +54,8 @@ func init() {
 		{name: "help", help: "Show this help", run: (*REPL).cmdHelp, alias: []string{"?"}},
 		{name: "model", args: "[name]", help: "Show or switch the model (pick from a list without a name)", run: (*REPL).cmdModel},
 		{name: "models", help: "List models installed in Ollama", run: (*REPL).cmdModels},
-		{name: "clear", help: "Clear the conversation history", run: (*REPL).cmdClear, alias: []string{"reset", "new"}},
+		{name: "clear", help: "Start a new conversation (the current one stays saved)", run: (*REPL).cmdClear, alias: []string{"reset", "new"}},
+		{name: "resume", args: "[number]", help: "Resume an earlier conversation in this folder", run: (*REPL).cmdResume, alias: []string{"continue"}},
 		{name: "compact", args: "[focus]", help: "Summarize the conversation to free up context", run: (*REPL).cmdCompact},
 		{name: "status", help: "Show model, context usage and settings", run: (*REPL).cmdStatus},
 		{name: "ctx", args: "[tokens]", help: "Show or set the context window (num_ctx) sent to Ollama", run: (*REPL).cmdCtx},
@@ -97,7 +103,6 @@ func (r *REPL) Banner() {
 // Loop runs the interactive session until the user quits.
 func (r *REPL) Loop() {
 	r.handleSignals()
-	r.Banner()
 	for {
 		input, err := r.readInput()
 		if err != nil {
@@ -174,7 +179,119 @@ func (r *REPL) RunPrompt(input string) error {
 		r.Term.Errorf("%v", err)
 	}
 	r.contextWarning()
+	r.save()
 	return err
+}
+
+// save writes the conversation to the session store.
+func (r *REPL) save() {
+	if r.Sessions == nil {
+		return
+	}
+	if r.Session == nil {
+		r.Session = session.New(r.Agent.Env.Root, r.Agent.Model)
+	}
+	r.Session.Model = r.Agent.Model
+	if err := r.Sessions.Save(r.Session, r.Agent.Messages); err != nil {
+		r.Term.Dimf("(could not save the session: %v)", err)
+	}
+}
+
+// Resume loads a saved session into the agent and shows where it left off.
+func (r *REPL) Resume(s *session.Session) {
+	r.save() // keep the current conversation before switching
+	r.Agent.Reset()
+	r.Agent.Messages = append(r.Agent.Messages, s.Messages...)
+	r.Session = s
+	t := r.Term
+	t.Printf("Resumed %s %s", t.c(bold, strconv.Quote(s.Title)), t.c(gray, fmt.Sprintf("(%s, %s, ~%d tokens)",
+		session.Ago(s.Updated), plural(s.UserMessages(), "message"), r.Agent.ContextTokens())))
+	if s.Model != "" && s.Model != r.Agent.Model {
+		t.Dimf("  it was started with %s; continuing with %s (/model to switch)", s.Model, r.Agent.Model)
+	}
+	// Show the last exchange so it's clear where the conversation stopped.
+	var lastUser, lastReply string
+	for _, m := range s.Messages {
+		switch {
+		case m.Role == "user" && !session.IsInternal(m.Content):
+			lastUser, lastReply = m.Content, ""
+		case m.Role == "assistant" && strings.TrimSpace(m.Content) != "":
+			lastReply = m.Content
+		}
+	}
+	if lastUser != "" {
+		t.Dimf("  > %s", firstLine(lastUser, 100))
+	}
+	if lastReply != "" {
+		t.Dimf("  %s", firstLine(lastReply, 100))
+	}
+	r.contextWarning()
+}
+
+// PickSession lists this folder's saved sessions and returns the one chosen by number
+// (arg), or asks the user to choose. It returns nil if nothing was chosen.
+func (r *REPL) PickSession(arg string) *session.Session {
+	t := r.Term
+	if r.Sessions == nil {
+		t.Errorf("session saving is disabled")
+		return nil
+	}
+	list, err := r.Sessions.List(r.Agent.Env.Root)
+	if err != nil {
+		t.Errorf("%v", err)
+		return nil
+	}
+	if r.Session != nil { // the current conversation is not a choice
+		for i, s := range list {
+			if s.ID == r.Session.ID {
+				list = append(list[:i], list[i+1:]...)
+				break
+			}
+		}
+	}
+	if len(list) == 0 {
+		t.Info("No saved conversations in this folder yet.")
+		return nil
+	}
+	if arg == "" {
+		const show = 15
+		for i, s := range list {
+			if i == show {
+				t.Dimf("  … %d older", len(list)-show)
+				break
+			}
+			t.Printf("  %2d. %s %s", i+1, s.Title, t.c(gray, fmt.Sprintf("· %s · %s · %s", session.Ago(s.Updated), plural(s.UserMessages(), "message"), s.Model)))
+		}
+		if !t.Interactive {
+			return nil
+		}
+		t.write(t.c(cyan, "Resume which conversation? (number, enter to cancel): "))
+		line, err := t.In.ReadString('\n')
+		t.atBOL = true
+		if arg = strings.TrimSpace(line); err != nil || arg == "" {
+			return nil
+		}
+	}
+	n, err := strconv.Atoi(arg)
+	if err != nil || n < 1 || n > len(list) {
+		t.Errorf("no conversation #%s", arg)
+		return nil
+	}
+	return list[n-1]
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func (r *REPL) cmdResume(arg string) bool {
+	if s := r.PickSession(arg); s != nil {
+		r.Resume(s)
+	}
+	return false
 }
 
 func (r *REPL) contextWarning() {
@@ -240,6 +357,7 @@ func (r *REPL) shell(cmd string) {
 		ollama.Message{Role: "user", Content: fmt.Sprintf("I ran this shell command myself:\n$ %s\n%s", cmd, truncateStr(out, 8000))},
 		ollama.Message{Role: "assistant", Content: "Noted."},
 	)
+	r.save()
 }
 
 func truncateStr(s string, n int) string {
@@ -386,8 +504,10 @@ func ConfigureForModel(a *agent.Agent, info *ollama.ShowResponse, numCtx int) {
 }
 
 func (r *REPL) cmdClear(string) bool {
+	r.save()
 	r.Agent.Reset()
-	r.Term.Printf("Conversation cleared.")
+	r.Session = nil // the next message starts a new saved session
+	r.Term.Printf("Started a new conversation. The previous one is saved (/resume).")
 	return false
 }
 
@@ -411,6 +531,7 @@ func (r *REPL) cmdCompact(focus string) bool {
 		return false
 	}
 	r.Term.Printf("Compacted conversation: ~%d → ~%d tokens.", before, r.Agent.ContextTokens())
+	r.save()
 	return false
 }
 
@@ -433,6 +554,11 @@ func (r *REPL) cmdStatus(string) bool {
 	t.Printf("%-14s %v", "auto-approve", a.AutoApprove)
 	if al := a.AllowedTools(); len(al) > 0 {
 		t.Printf("%-14s %s", "always allowed", strings.Join(al, ", "))
+	}
+	if r.Session != nil && r.Sessions != nil {
+		t.Printf("%-14s %s %s", "session", r.Session.ID, t.c(gray, strconv.Quote(r.Session.Title)))
+	} else if r.Sessions == nil {
+		t.Printf("%-14s %s", "session", "not saved (--no-save)")
 	}
 	t.Printf("%-14s %s", "config", config.Path())
 	return false
