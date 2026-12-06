@@ -56,6 +56,8 @@ func init() {
 		{name: "models", help: "List models installed in Ollama", run: (*REPL).cmdModels},
 		{name: "clear", help: "Start a new conversation (the current one stays saved)", run: (*REPL).cmdClear, alias: []string{"reset", "new"}},
 		{name: "resume", args: "[number]", help: "Resume an earlier conversation in this folder", run: (*REPL).cmdResume, alias: []string{"continue"}},
+		{name: "remember", args: "<note>", help: "Save a note to this project's memory (loaded every session)", run: (*REPL).cmdRemember},
+		{name: "memory", help: "Show this project's memory and where it is stored", run: (*REPL).cmdMemory},
 		{name: "compact", args: "[focus]", help: "Summarize the conversation to free up context", run: (*REPL).cmdCompact},
 		{name: "status", help: "Show model, context usage and settings", run: (*REPL).cmdStatus},
 		{name: "ctx", args: "[tokens]", help: "Show or set the context window (num_ctx) sent to Ollama", run: (*REPL).cmdCtx},
@@ -94,8 +96,11 @@ func (r *REPL) Banner() {
 	}
 	t.Dimf("  model: %s (%s)  ·  ollama: %s", r.Agent.Model, mode, r.Client.Host)
 	t.Dimf("  project folder: %s  (files outside it always need approval)", r.Agent.Env.Root)
-	if name, _ := agent.ProjectInstructions(r.Agent.Env.Cwd); name != "" {
+	if name, _ := agent.ProjectInstructions(r.Agent.Env.Root); name != "" {
 		t.Dimf("  loaded project instructions from %s", name)
+	}
+	if r.Agent.Memory != nil && r.Agent.Memory.Load() != "" {
+		t.Dimf("  loaded memory (/memory to view)")
 	}
 	t.Dimf("  /help for commands · !cmd runs a shell command · end a line with \\ for multi-line · ctrl+d to quit")
 }
@@ -278,6 +283,39 @@ func (r *REPL) PickSession(arg string) *session.Session {
 		return nil
 	}
 	return list[n-1]
+}
+
+func (r *REPL) cmdRemember(note string) bool {
+	if r.Agent.Memory == nil {
+		r.Term.Errorf("memory is disabled")
+		return false
+	}
+	if strings.TrimSpace(note) == "" {
+		r.Term.Errorf("usage: /remember <note>")
+		return false
+	}
+	if err := r.Agent.Memory.Append(note); err != nil {
+		r.Term.Errorf("%v", err)
+		return false
+	}
+	r.Term.Printf("Remembered. It will be loaded in every session in this folder (/memory to view).")
+	return false
+}
+
+func (r *REPL) cmdMemory(string) bool {
+	t := r.Term
+	if r.Agent.Memory == nil {
+		t.Errorf("memory is disabled")
+		return false
+	}
+	content := r.Agent.Memory.Load()
+	if content == "" {
+		t.Printf("No memory yet. Add notes with /remember <note>; the model can also save notes (with your approval).")
+	} else {
+		t.Printf("%s", content)
+	}
+	t.Dimf("file: %s (edit it with any editor)", r.Agent.Memory.Path)
+	return false
 }
 
 func plural(n int, word string) string {

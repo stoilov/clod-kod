@@ -114,6 +114,8 @@ cat err.log | clod -p "why does this fail?"
 | `/model [name]` | switch model; with no name, pick from the installed models |
 | `/models` | list installed models |
 | `/clear` | start a new conversation (the current one stays saved) |
+| `/remember <note>` | save a note to this project's memory |
+| `/memory` | show this project's memory and where the file is |
 | `/resume [n]` | list this folder's saved conversations and resume one |
 | `/compact [focus]` | summarize the conversation to free context (also done automatically at 80% full) |
 | `/status` | model, context usage and settings |
@@ -139,6 +141,7 @@ Other input:
 | `ls`, `glob`, `grep` | auto | explore the project (skips `.git`, `node_modules`, …) |
 | `edit` | ask | exact string replacement, shown as a diff |
 | `write` | ask | create or overwrite a file, shown as a diff |
+| `remember` | ask | save a note to the project's memory |
 | `bash` | ask | run a shell command; timeout 120s by default |
 
 ### Project folder
@@ -158,7 +161,16 @@ Every conversation is saved after each answer to `~/.local/share/clod/sessions/<
 
 ### Project instructions
 
-If the working directory has `AGENTS.md` (or else `CLAUDE.md`), it is added to the system prompt.
+If the project folder has `AGENTS.md` (or else `CLAUDE.md`), it is added to the system prompt. This file is in the repository and shared with everyone; `/init` writes one for you.
+
+### Memory
+
+Each project folder also has a personal `MEMORY.md`, loaded into every session alongside `AGENTS.md`. It is stored in `~/.local/share/clod/memory/<folder>/MEMORY.md`, outside the repository, so it's never committed.
+
+- Add notes yourself with `/remember <note>`.
+- The model can save notes with the `remember` tool, for things like working build commands, conventions, or your corrections. Like file changes, it asks for approval first.
+- `/memory` shows the notes and the file's path. Edit or prune it with any editor.
+- Up to about 6,000 characters are loaded. If the file is larger, the oldest notes are left out.
 
 ## Works with any model
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/stoilov/clod-kod/internal/agent"
 	"github.com/stoilov/clod-kod/internal/config"
+	"github.com/stoilov/clod-kod/internal/memory"
 	"github.com/stoilov/clod-kod/internal/ollama"
 	"github.com/stoilov/clod-kod/internal/session"
 	"github.com/stoilov/clod-kod/internal/tools"
@@ -91,7 +92,11 @@ func run() int {
 		return 1
 	}
 
-	ag := agent.New(client, name, tools.Default(), tools.NewEnv(cwd), term)
+	reg := tools.Default()
+	mem := memory.ForProject(session.DataDir(), session.ProjectKey(cwd))
+	reg.Add(tools.RememberTool{Append: mem.Append})
+	ag := agent.New(client, name, reg, tools.NewEnv(cwd), term)
+	ag.Memory = mem
 	ag.MaxSteps = *maxSteps
 	ag.AutoApprove = *yes
 

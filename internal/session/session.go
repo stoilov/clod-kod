@@ -68,20 +68,29 @@ type Store struct {
 	Dir string
 }
 
-// DefaultDir returns $XDG_DATA_HOME/clod/sessions or ~/.local/share/clod/sessions.
-func DefaultDir() string {
+// DataDir returns clod's data folder: $XDG_DATA_HOME/clod or ~/.local/share/clod.
+func DataDir() string {
 	base := os.Getenv("XDG_DATA_HOME")
 	if base == "" {
 		home, _ := os.UserHomeDir()
 		base = filepath.Join(home, ".local", "share")
 	}
-	return filepath.Join(base, "clod", "sessions")
+	return filepath.Join(base, "clod")
 }
 
-// projectDir returns the folder holding a project's sessions, e.g. "clod-kod-1a2b3c4d".
-func (st *Store) projectDir(project string) string {
+// DefaultDir returns the folder where sessions are stored.
+func DefaultDir() string {
+	return filepath.Join(DataDir(), "sessions")
+}
+
+// ProjectKey names a project folder in clod's data folder, e.g. "clod-kod-1a2b3c4d".
+func ProjectKey(project string) string {
 	sum := sha256.Sum256([]byte(project))
-	return filepath.Join(st.Dir, filepath.Base(project)+"-"+hex.EncodeToString(sum[:4]))
+	return filepath.Base(project) + "-" + hex.EncodeToString(sum[:4])
+}
+
+func (st *Store) projectDir(project string) string {
+	return filepath.Join(st.Dir, ProjectKey(project))
 }
 
 // Save writes the session with the given conversation (system prompt first, as in agent.Messages).

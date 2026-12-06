@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stoilov/clod-kod/internal/memory"
 	"github.com/stoilov/clod-kod/internal/ollama"
 	"github.com/stoilov/clod-kod/internal/tools"
 )
@@ -85,6 +86,9 @@ type Agent struct {
 	// MaxSteps bounds the number of model calls per user turn.
 	MaxSteps int
 
+	// Memory is the project's MEMORY.md, loaded into the system prompt (nil = none).
+	Memory *memory.File
+
 	Messages []ollama.Message
 	allowed  map[string]bool
 
@@ -135,7 +139,11 @@ func (a *Agent) AllowedTools() []string {
 }
 
 func (a *Agent) systemPrompt() string {
-	return SystemPrompt(a.Env, a.Tools, a.TextMode)
+	mem := ""
+	if a.Memory != nil {
+		mem = a.Memory.Load()
+	}
+	return SystemPrompt(a.Env, a.Tools, a.TextMode, mem)
 }
 
 func (a *Agent) options() map[string]any {
