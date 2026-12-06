@@ -118,7 +118,7 @@ cat err.log | clod -p "why does this fail?"
 | `/compact [focus]` | summarize the conversation to free context (also done automatically at 80% full) |
 | `/status` | model, context usage and settings |
 | `/ctx [tokens]` | show or set `num_ctx` (e.g. `/ctx 32k`) |
-| `/init` | have the agent write a `CLOD.md` describing the project |
+| `/init` | have the agent write an `AGENT.md` describing the project |
 | `/tools` | list tools |
 | `/yolo` | toggle auto-approve |
 | `/stats` | toggle the stats line after answers |
@@ -153,12 +153,12 @@ The folder you start clod in is the *project folder*:
 Every conversation is saved after each answer to `~/.local/share/clod/sessions/<folder>/` (or under `$XDG_DATA_HOME`), one JSON file per conversation, grouped by project folder. The 50 most recent per folder are kept.
 
 - `clod -c` continues where you left off; `clod -r` or `/resume` lets you choose. Works with `-p` too: `clod -c -p "now run the tests"`.
-- The conversation is restored exactly (including tool results), while the system prompt and the project's `CLOD.md` are rebuilt from the current state. The current model is used, even if the conversation started with a different one.
+- The conversation is restored exactly (including tool results), while the system prompt and the project's `AGENT.md` are rebuilt from the current state. The current model is used, even if the conversation started with a different one.
 - Approvals given with "always" and `/yolo` are not restored. Each run asks again.
 
 ### Project instructions
 
-If the working directory has `CLOD.md` (or `CLAUDE.md` / `AGENTS.md`), it is added to the system prompt.
+If the working directory has `AGENT.md` (or `CLAUDE.md` / `AGENTS.md`), it is added to the system prompt.
 
 ## Works with any model
 

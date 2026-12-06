@@ -59,7 +59,7 @@ func init() {
 		{name: "compact", args: "[focus]", help: "Summarize the conversation to free up context", run: (*REPL).cmdCompact},
 		{name: "status", help: "Show model, context usage and settings", run: (*REPL).cmdStatus},
 		{name: "ctx", args: "[tokens]", help: "Show or set the context window (num_ctx) sent to Ollama", run: (*REPL).cmdCtx},
-		{name: "init", help: "Analyze the project and write a CLOD.md instructions file", run: (*REPL).cmdInit},
+		{name: "init", help: "Analyze the project and write an AGENT.md instructions file", run: (*REPL).cmdInit},
 		{name: "tools", help: "List available tools", run: (*REPL).cmdTools},
 		{name: "yolo", help: "Toggle auto-approval of all tool calls", run: (*REPL).cmdYolo},
 		{name: "stats", help: "Toggle the tokens/speed/context line after each answer", run: (*REPL).cmdStats},
@@ -584,11 +584,11 @@ func (r *REPL) cmdCtx(arg string) bool {
 	return false
 }
 
-const initPrompt = `Please analyze this codebase and create a CLOD.md file in the project root with instructions for future coding sessions. Include:
+const initPrompt = `Please analyze this codebase and create an AGENT.md file in the project root with instructions for future coding sessions. Include:
 1. Commands to build, lint, run tests (and a single test)
 2. A high-level description of the architecture and the important directories/files
 3. Code style conventions you observe
-Explore with ls, glob, grep and read first. Keep it concise (under 80 lines). If CLOD.md already exists, improve it instead.`
+Explore with ls, glob, grep and read first. Keep it concise (under 80 lines). If AGENT.md already exists, improve it instead.`
 
 func (r *REPL) cmdInit(string) bool {
 	r.RunPrompt(initPrompt)

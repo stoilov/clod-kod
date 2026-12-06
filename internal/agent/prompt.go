@@ -13,7 +13,7 @@ import (
 )
 
 // ProjectFiles are instruction files loaded from the working directory, in priority order.
-var ProjectFiles = []string{"CLOD.md", "CLAUDE.md", "AGENTS.md"}
+var ProjectFiles = []string{"AGENT.md", "CLAUDE.md", "AGENTS.md"}
 
 const basePrompt = `You are Clod, an interactive coding agent running in the user's terminal. You help with software engineering tasks: writing code, fixing bugs, refactoring, explaining code, running commands and tests.
 
