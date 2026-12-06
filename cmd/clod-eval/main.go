@@ -158,6 +158,7 @@ func main() {
 		maxSteps = flag.Int("max-steps", 10, "max model calls per run")
 		seed     = flag.Int64("seed", 1, "random seed for task data")
 		verbose  = flag.Bool("v", false, "print the answer of every failed run")
+		temp     = flag.Float64("temp", -1, "sampling temperature (default: the model's own)")
 	)
 	flag.Parse()
 	if *models == "" {
@@ -190,7 +191,7 @@ func main() {
 		}
 		for _, t := range selected {
 			for i := 0; i < *runs; i++ {
-				res := runOnce(client, model, info, t, rnd, *timeout, *maxSteps)
+				res := runOnce(client, model, info, t, rnd, *timeout, *maxSteps, *temp)
 				status := "ok"
 				if res.failure != "" {
 					status = "FAIL: " + res.failure
@@ -207,7 +208,7 @@ func main() {
 }
 
 func runOnce(client *ollama.Client, model string, info *ollama.ShowResponse, t task, rnd *rand.Rand,
-	timeout time.Duration, maxSteps int) result {
+	timeout time.Duration, maxSteps int, temp float64) result {
 	dir, err := os.MkdirTemp("", "clod-eval-")
 	if err != nil {
 		panic(err)
@@ -219,6 +220,9 @@ func runOnce(client *ollama.Client, model string, info *ollama.ShowResponse, t t
 	a := agent.New(client, model, tools.Default(), tools.NewEnv(dir), rec)
 	ui.ConfigureForModel(a, info, 0)
 	a.MaxSteps = maxSteps
+	if temp >= 0 {
+		a.Temperature = &temp
+	}
 	a.Reset()
 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)

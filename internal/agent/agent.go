@@ -85,6 +85,8 @@ type Agent struct {
 	AutoApprove bool
 	// MaxSteps bounds the number of model calls per user turn.
 	MaxSteps int
+	// Temperature overrides the model's sampling temperature (nil = model default).
+	Temperature *float64
 
 	// Memory is the project's MEMORY.md, loaded into the system prompt (nil = none).
 	Memory *memory.File
@@ -147,10 +149,14 @@ func (a *Agent) systemPrompt() string {
 }
 
 func (a *Agent) options() map[string]any {
+	opts := map[string]any{}
 	if a.NumCtx > 0 {
-		return map[string]any{"num_ctx": a.NumCtx}
+		opts["num_ctx"] = a.NumCtx
 	}
-	return nil
+	if a.Temperature != nil {
+		opts["temperature"] = *a.Temperature
+	}
+	return opts
 }
 
 func (a *Agent) isTool(name string) bool {
@@ -192,10 +198,11 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 		}
 	}()
 	parseRetries := 0
+	var think *bool // set to false after a response that was only thinking
 
 	for step := 0; step < a.MaxSteps; step++ {
 		a.Messages[0].Content = a.systemPrompt()
-		req := ollama.ChatRequest{Model: a.Model, Messages: a.Messages, Options: a.options()}
+		req := ollama.ChatRequest{Model: a.Model, Messages: a.Messages, Options: a.options(), Think: think}
 		if !a.TextMode {
 			req.Tools = a.Tools.OllamaTools()
 		}
@@ -288,6 +295,13 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 			}
 			a.UI.Info("Couldn't read the model's tool call (" + parsed.Errors[0] + "). Nothing was executed; asking the model to retry.")
 			a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: parseFeedback(parsed.Errors)})
+		case strings.TrimSpace(content) == "" && strings.TrimSpace(msg.Thinking) != "" && think == nil:
+			// Small reasoning models sometimes stop after thinking, without an answer or a
+			// tool call. Ask again once with thinking turned off.
+			a.Messages = a.Messages[:len(a.Messages)-1]
+			off := false
+			think = &off
+			a.UI.Info("The model stopped after thinking without acting; retrying with thinking off.")
 		default:
 			if strings.TrimSpace(content) == "" && strings.TrimSpace(msg.Thinking) == "" {
 				a.UI.Info("(the model returned an empty response)")
