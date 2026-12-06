@@ -33,45 +33,12 @@ func NewEnv(cwd string) *Env {
 
 // InRoot reports whether the absolute path p is inside the project folder.
 func (e *Env) InRoot(p string) bool {
-	if within(e.Root, p) {
-		return true
-	}
-	// Compare resolved paths too, in case of symlinks (e.g. /data/data vs /data/user/0 on Android).
-	root, err1 := filepath.EvalSymlinks(e.Root)
-	rp, err2 := evalExisting(p)
-	return err1 == nil && err2 == nil && within(root, rp)
-}
-
-// evalExisting resolves symlinks in the longest existing prefix of p.
-func evalExisting(p string) (string, error) {
-	rest := ""
-	for {
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			return filepath.Join(r, rest), nil
-		}
-		parent := filepath.Dir(p)
-		if parent == p {
-			return "", os.ErrNotExist
-		}
-		rest = filepath.Join(filepath.Base(p), rest)
-		p = parent
-	}
+	return within(e.Root, p)
 }
 
 func within(root, p string) bool {
 	r, err := filepath.Rel(root, p)
 	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) && !filepath.IsAbs(r)
-}
-
-// Display formats a path for the user: relative to the project folder when inside it,
-// otherwise absolute.
-func (e *Env) Display(p string) string {
-	if within(e.Root, p) {
-		if r, _ := filepath.Rel(e.Root, p); r != "" {
-			return r
-		}
-	}
-	return p
 }
 
 // Abs resolves p relative to the working directory.
@@ -86,7 +53,7 @@ func (e *Env) Abs(p string) string {
 	return filepath.Clean(p)
 }
 
-// Rel returns p relative to the working directory when it is inside it.
+// Rel returns p relative to the working directory when it is inside it, otherwise absolute.
 func (e *Env) Rel(p string) string {
 	if within(e.Cwd, p) {
 		if r, err := filepath.Rel(e.Cwd, p); err == nil {

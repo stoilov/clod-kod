@@ -114,7 +114,7 @@ func TestGrep(t *testing.T) {
 func TestBashPersistsCwd(t *testing.T) {
 	env := setup(t)
 	out := run(t, BashTool{}, env, `{"command":"cd src && echo ok"}`)
-	if !strings.HasPrefix(out, "ok\n[clod: working directory is now ") {
+	if strings.TrimSpace(out) != "ok" {
 		t.Fatalf("unexpected output %q", out)
 	}
 	if filepath.Base(env.Cwd) != "src" {
@@ -153,7 +153,7 @@ func TestBashCdStaysInProject(t *testing.T) {
 	env := setup(t)
 	root := env.Cwd
 	out := run(t, BashTool{}, env, `{"command":"cd src"}`)
-	if env.Cwd != filepath.Join(root, "src") || !strings.Contains(out, "working directory is now") {
+	if env.Cwd != filepath.Join(root, "src") || strings.TrimSpace(out) != "(no output)" {
 		t.Fatalf("cd inside project should persist: cwd=%s out=%q", env.Cwd, out)
 	}
 	out = run(t, BashTool{}, env, `{"command":"cd / && pwd"}`)
@@ -169,15 +169,15 @@ func TestBashCdStaysInProject(t *testing.T) {
 	}
 }
 
-func TestEnvDisplayAndInRoot(t *testing.T) {
+func TestEnvRelAndInRoot(t *testing.T) {
 	env := NewEnv(t.TempDir())
 	in := filepath.Join(env.Root, "a", "b.go")
-	if !env.InRoot(in) || env.Display(in) != filepath.Join("a", "b.go") {
-		t.Fatalf("inside path: InRoot=%v Display=%q", env.InRoot(in), env.Display(in))
+	if !env.InRoot(in) || env.Rel(in) != filepath.Join("a", "b.go") {
+		t.Fatalf("inside path: InRoot=%v Rel=%q", env.InRoot(in), env.Rel(in))
 	}
 	out := filepath.Join(filepath.Dir(env.Root), "other.go")
-	if env.InRoot(out) || env.Display(out) != out {
-		t.Fatalf("outside path: InRoot=%v Display=%q", env.InRoot(out), env.Display(out))
+	if env.InRoot(out) || env.Rel(out) != out {
+		t.Fatalf("outside path: InRoot=%v Rel=%q", env.InRoot(out), env.Rel(out))
 	}
 	sibling := env.Root + "-evil/x"
 	if env.InRoot(sibling) {

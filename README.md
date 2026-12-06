@@ -79,16 +79,7 @@ pkill ollama                       # stop the Ollama server
 
 ### Ollama on another machine
 
-The model can run on a different machine, e.g. a PC with a GPU, while clod runs locally. Its tools always act on the machine where clod runs:
-
-```sh
-# on the GPU machine (Ollama has no login: only do this on a trusted network)
-OLLAMA_HOST=0.0.0.0 ollama serve
-# where clod runs
-clod --host 192.168.1.50:11434     # or: export OLLAMA_HOST=192.168.1.50:11434
-```
-
-Or use an SSH tunnel instead: `ssh -L 11434:localhost:11434 gpu-box`, then run `clod` as usual.
+Ollama can also run on another machine (e.g. a PC with a GPU): point clod at it with `--host 192.168.1.50:11434` or `OLLAMA_HOST`. The tools still act on the machine where clod runs.
 
 ## Usage
 

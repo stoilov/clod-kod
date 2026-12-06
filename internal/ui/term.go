@@ -250,12 +250,8 @@ func (t *Term) Approve(req agent.ApprovalRequest) agent.Approval {
 		return agent.Deny
 	}
 	for {
-		always := t.c(bold, "[a]lways") + " (this session) / "
-		if req.OutsideRoot {
-			always = "" // never auto-allow changes outside the project
-		}
 		t.write(t.c(yellow, fmt.Sprintf("  Allow %s? ", name)) + t.c(bold, "[y]es") + " / " +
-			always + t.c(bold, "[n]o") + ": ")
+			t.c(bold, "[a]lways") + " (this session) / " + t.c(bold, "[n]o") + ": ")
 		line, err := t.In.ReadString('\n')
 		t.atBOL = true
 		if err != nil && line == "" {
@@ -314,9 +310,6 @@ func FormatStats(s agent.TurnStats) string {
 func kTokens(n int) string {
 	if n < 1000 {
 		return fmt.Sprintf("%d", n)
-	}
-	if n%1024 == 0 {
-		return fmt.Sprintf("%dK", n/1024)
 	}
 	return fmt.Sprintf("%.1fK", float64(n)/1000)
 }

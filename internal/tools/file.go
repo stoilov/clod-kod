@@ -38,7 +38,7 @@ func (ReadTool) ReadOnly() bool { return true }
 func (ReadTool) Summary(env *Env, raw json.RawMessage) string {
 	var a readArgs
 	_ = decodeArgs(raw, &a)
-	return env.Display(env.Abs(a.Path))
+	return env.Rel(env.Abs(a.Path))
 }
 
 func (ReadTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, error) {
@@ -127,7 +127,7 @@ func (WriteTool) ReadOnly() bool { return false }
 func (WriteTool) Summary(env *Env, raw json.RawMessage) string {
 	var a writeArgs
 	_ = decodeArgs(raw, &a)
-	return fmt.Sprintf("%s (%d lines)", env.Display(env.Abs(a.Path)), strings.Count(a.Content, "\n")+1)
+	return fmt.Sprintf("%s (%d lines)", env.Rel(env.Abs(a.Path)), strings.Count(a.Content, "\n")+1)
 }
 func (WriteTool) TargetPath(env *Env, raw json.RawMessage) string {
 	var a writeArgs
@@ -202,7 +202,7 @@ func (EditTool) ReadOnly() bool { return false }
 func (EditTool) Summary(env *Env, raw json.RawMessage) string {
 	var a editArgs
 	_ = decodeArgs(raw, &a)
-	return env.Display(env.Abs(a.Path))
+	return env.Rel(env.Abs(a.Path))
 }
 func (EditTool) TargetPath(env *Env, raw json.RawMessage) string {
 	var a editArgs

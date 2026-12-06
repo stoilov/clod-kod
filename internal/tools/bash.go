@@ -103,11 +103,7 @@ func (BashTool) Run(ctx context.Context, env *Env, raw json.RawMessage) (string,
 	var b strings.Builder
 	b.WriteString(out)
 	if cwdNote != "" {
-		if out = strings.TrimRight(out, "\n"); out != "" {
-			b.Reset()
-			b.WriteString(out + "\n")
-		}
-		b.WriteString(cwdNote)
+		b.WriteString("\n" + cwdNote)
 	}
 	switch {
 	case errors.Is(runErr, context.DeadlineExceeded):
@@ -128,9 +124,9 @@ func (BashTool) Run(ctx context.Context, env *Env, raw json.RawMessage) (string,
 	return b.String(), nil
 }
 
-// updateCwd applies a directory change made by a command. The working directory may move
-// freely inside the project folder, but never persists outside it, so later relative paths
-// cannot silently land somewhere else. It returns a note for the model, or "".
+// updateCwd applies a directory change made by a command. It persists only inside the project
+// folder, so later relative paths cannot silently land somewhere else. It returns a note for
+// the model when a change was undone, or "".
 func updateCwd(env *Env, dir string) string {
 	st, err := os.Stat(dir)
 	if err != nil || !st.IsDir() || filepath.Clean(dir) == env.Cwd {
@@ -138,8 +134,8 @@ func updateCwd(env *Env, dir string) string {
 	}
 	dir = filepath.Clean(dir)
 	if !env.InRoot(dir) {
-		return fmt.Sprintf("[clod: the working directory stays %s; changing directory outside the project folder (%s) does not persist. Use absolute paths, or `cd dir && command` in a single call.]", env.Cwd, env.Root)
+		return fmt.Sprintf("[clod: the working directory stays %s; changing directory outside the project folder (%s) does not persist. To work there, use `cd dir && command` in a single call.]", env.Cwd, env.Root)
 	}
 	env.Cwd = dir
-	return fmt.Sprintf("[clod: working directory is now %s]", dir)
+	return ""
 }

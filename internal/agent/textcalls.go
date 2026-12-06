@@ -85,10 +85,6 @@ func ParseTextCalls(content string, isTool func(string) bool) ParseResult {
 			res.Errors = append(res.Errors, "a tool call in a code block is not valid JSON: "+err.Error())
 		}
 	}
-	if len(res.Calls) == 0 && len(res.Errors) == 0 && mentionsTool(content, isTool) &&
-		strings.Contains(content, `"arguments"`) {
-		res.Errors = append(res.Errors, "the reply looks like a tool call, but no complete JSON call object was found")
-	}
 	return res
 }
 

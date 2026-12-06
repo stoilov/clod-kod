@@ -39,7 +39,6 @@ type ApprovalRequest struct {
 type TurnStats struct {
 	Calls         int           // model requests
 	OutputTokens  int           // tokens generated
-	PromptTokens  int           // prompt tokens processed (Ollama does not count cached ones)
 	GenDuration   time.Duration // time spent generating output tokens
 	Wall          time.Duration // total wall-clock time, including tools and approvals
 	ContextTokens int           // estimated tokens in the conversation now
@@ -228,7 +227,6 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 		a.PromptTokens, a.OutputTokens = last.PromptEvalCount, last.EvalCount
 		stats.Calls++
 		stats.OutputTokens += last.EvalCount
-		stats.PromptTokens += last.PromptEvalCount
 		stats.GenDuration += time.Duration(last.EvalDuration)
 
 		content := StripThink(msg.Content)
