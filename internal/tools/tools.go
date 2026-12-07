@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -283,27 +284,37 @@ func decodeArgs(args json.RawMessage, v any) error {
 	if err := json.Unmarshal(args, &m); err != nil {
 		return fmt.Errorf("invalid arguments: %v", err)
 	}
-	// Re-encode after loosening types, so "10" works for an int field and "true" for a bool.
-	b, _ := json.Marshal(m)
-	if err := json.Unmarshal(b, v); err == nil {
-		return nil
-	}
-	for k, x := range m {
-		if s, ok := x.(string); ok {
-			var y any
-			if json.Unmarshal([]byte(s), &y) == nil {
-				switch y.(type) {
-				case float64, bool:
-					m[k] = y
-				}
+	// Models send "10" for an int, "true" for a bool and 9090 for a string. Fix the field the
+	// decoder complains about and retry.
+	for range len(m) + 1 {
+		b, _ := json.Marshal(m)
+		err := json.Unmarshal(b, v)
+		var te *json.UnmarshalTypeError
+		if err == nil || !errors.As(err, &te) {
+			if err != nil {
+				return fmt.Errorf("invalid arguments: %v", err)
 			}
+			return nil
+		}
+		x, ok := m[te.Field]
+		if !ok {
+			return fmt.Errorf("invalid arguments: %v", err)
+		}
+		switch y := x.(type) {
+		case string:
+			var z any
+			if json.Unmarshal([]byte(y), &z) != nil {
+				return fmt.Errorf("invalid arguments: %v", err)
+			}
+			m[te.Field] = z
+		case float64, bool:
+			j, _ := json.Marshal(y)
+			m[te.Field] = string(j)
+		default:
+			return fmt.Errorf("invalid arguments: %v", err)
 		}
 	}
-	b, _ = json.Marshal(m)
-	if err := json.Unmarshal(b, v); err != nil {
-		return fmt.Errorf("invalid arguments: %v", err)
-	}
-	return nil
+	return fmt.Errorf("invalid arguments")
 }
 
 func truncate(s string, n int) string {

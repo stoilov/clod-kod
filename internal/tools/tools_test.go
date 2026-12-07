@@ -219,3 +219,17 @@ func TestSchemaPropertyOrder(t *testing.T) {
 		t.Fatalf("properties out of order: %s", s)
 	}
 }
+
+func TestDecodeArgsLooseTypes(t *testing.T) {
+	var a editArgs
+	if err := decodeArgs([]byte(`{"path":"c.json","old_string":8080,"new_string":9090,"replace_all":"true"}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.OldString != "8080" || a.NewString != "9090" || !a.ReplaceAll {
+		t.Fatalf("got %+v", a)
+	}
+	var r readArgs
+	if err := decodeArgs([]byte(`{"path":"x","limit":"lots"}`), &r); err == nil {
+		t.Fatal("expected an error for a non-numeric limit")
+	}
+}

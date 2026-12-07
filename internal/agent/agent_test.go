@@ -29,6 +29,7 @@ func TestParseTextCalls(t *testing.T) {
 		"two":        {"<tool_call>{\"name\":\"ls\",\"arguments\":{}}</tool_call><tool_call>{\"name\":\"glob\",\"arguments\":{\"pattern\":\"*\"}}</tool_call>", "ls", 2},
 		"fenced":     {"```json\n{\"name\": \"bash\", \"parameters\": {\"command\": \"ls\"}}\n```", "bash", 1},
 		"bash fence": {"Run it:\n```bash\n{\"name\": \"bash\", \"arguments\": {\"command\": \"ls\"}}\n```", "bash", 1},
+		"in prose":   {"I will use edit:\n\n{\"name\": \"edit\", \"parameters\": {\"path\": \"c.json\", \"old_string\": \"a\", \"new_string\": \"b\"}}", "edit", 1},
 		"bare":       {"{\"name\": \"grep\", \"arguments\": \"{\\\"pattern\\\": \\\"x\\\"}\"}", "grep", 1},
 		"wrapped":    {"<tool_call>{\"function\": {\"name\": \"ls\", \"arguments\": {}}}</tool_call>", "ls", 1},
 		"none":       {"Here is some {json-ish} text but no call.", "", 0},
