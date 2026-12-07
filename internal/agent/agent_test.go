@@ -382,3 +382,31 @@ func TestMemoryInSystemPrompt(t *testing.T) {
 		t.Fatalf("memory not in the system prompt:\n%s", sys)
 	}
 }
+
+func TestAgentSmallModelMode(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("hello world\n"), 0o644)
+	srv, reqs := fakeOllama(t, true, []ollama.Message{
+		{Content: `{"action": "read", "arguments": {"path": "hello.txt"}}`},
+		{Content: `{"action": "reply", "message": "It says hello world."}`},
+	})
+	ui := &fakeUI{}
+	a := New(ollama.New(srv.URL), "fake", tools.Default(), tools.NewEnv(dir), ui)
+	a.SmallModel = true
+	if err := a.Run(context.Background(), "what does hello.txt say?"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ui.text.String(); got != "It says hello world." {
+		t.Fatalf("only the answer should be shown, got %q", got)
+	}
+	if len(ui.tools) != 1 || ui.tools[0] != "read:hello.txt" {
+		t.Fatalf("expected one read call, got %v", ui.tools)
+	}
+	req := (*reqs)[1]
+	if req.Format == nil || len(req.Tools) != 0 {
+		t.Fatal("small-model mode should constrain the format and send no native tools")
+	}
+	if res := req.Messages[3]; !strings.Contains(res.Content, "hello world") {
+		t.Fatalf("tool result not sent back: %+v", res)
+	}
+}

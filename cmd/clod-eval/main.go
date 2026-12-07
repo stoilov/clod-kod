@@ -159,6 +159,7 @@ func main() {
 		seed     = flag.Int64("seed", 1, "random seed for task data")
 		verbose  = flag.Bool("v", false, "print the answer of every failed run")
 		temp     = flag.Float64("temp", -1, "sampling temperature (default: the model's own)")
+		small    = flag.String("small", "auto", "small-model mode: auto, on or off")
 	)
 	flag.Parse()
 	if *models == "" {
@@ -191,7 +192,7 @@ func main() {
 		}
 		for _, t := range selected {
 			for i := 0; i < *runs; i++ {
-				res := runOnce(client, model, info, t, rnd, *timeout, *maxSteps, *temp)
+				res := runOnce(client, model, info, t, rnd, *timeout, *maxSteps, *temp, *small)
 				status := "ok"
 				if res.failure != "" {
 					status = "FAIL: " + res.failure
@@ -208,7 +209,7 @@ func main() {
 }
 
 func runOnce(client *ollama.Client, model string, info *ollama.ShowResponse, t task, rnd *rand.Rand,
-	timeout time.Duration, maxSteps int, temp float64) result {
+	timeout time.Duration, maxSteps int, temp float64, small string) result {
 	dir, err := os.MkdirTemp("", "clod-eval-")
 	if err != nil {
 		panic(err)
@@ -220,6 +221,9 @@ func runOnce(client *ollama.Client, model string, info *ollama.ShowResponse, t t
 	a := agent.New(client, model, tools.Default(), tools.NewEnv(dir), rec)
 	ui.ConfigureForModel(a, info, 0)
 	a.MaxSteps = maxSteps
+	if small != "auto" {
+		a.SmallModel = small == "on"
+	}
 	if temp >= 0 {
 		a.Options = map[string]any{"temperature": temp}
 	}

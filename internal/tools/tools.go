@@ -167,6 +167,37 @@ func (r *Registry) OllamaTools() []ollama.Tool {
 }
 
 // TextDescription documents the tools in plain text, for models without native tool calling.
+// ActionSchema is a JSON schema for one reply in small-model mode: a single tool call
+// ({"action": name, "arguments": {...}}) or, if allowReply, a final answer
+// ({"action": "reply", "message": "..."}).
+//
+// "action" must sort before "arguments": the JSON keys come out in alphabetical order, and the
+// model has to choose the action before it writes anything else.
+func (r *Registry) ActionSchema(allowReply bool) map[string]any {
+	var options []any
+	for _, t := range r.tools {
+		options = append(options, map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"action":    map[string]any{"type": "string", "enum": []string{t.Name()}},
+				"arguments": t.Schema(),
+			},
+			"required": []string{"action", "arguments"},
+		})
+	}
+	if allowReply {
+		options = append(options, map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"action":  map[string]any{"type": "string", "enum": []string{"reply"}},
+				"message": map[string]any{"type": "string"},
+			},
+			"required": []string{"action", "message"},
+		})
+	}
+	return map[string]any{"anyOf": options}
+}
+
 func (r *Registry) TextDescription() string {
 	var b strings.Builder
 	for _, t := range r.tools {

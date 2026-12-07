@@ -81,6 +81,9 @@ type Agent struct {
 	// TextMode makes the agent describe tools in the prompt and parse calls from text,
 	// for models without native tool support.
 	TextMode bool
+	// SmallModel constrains every reply to one JSON action (a tool call or a final answer),
+	// which small models follow far more reliably than free-form tool calling.
+	SmallModel bool
 	// AutoApprove skips permission prompts (except for files outside the project folder).
 	AutoApprove bool
 	// MaxSteps bounds the number of model calls per user turn.
@@ -145,7 +148,7 @@ func (a *Agent) systemPrompt() string {
 	if a.Memory != nil {
 		mem = a.Memory.Load()
 	}
-	return SystemPrompt(a.Env, a.Tools, a.TextMode, mem)
+	return SystemPrompt(a.Env, a.Tools, a.TextMode, a.SmallModel, mem)
 }
 
 func (a *Agent) options() map[string]any {
@@ -202,14 +205,19 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 	for step := 0; step < a.MaxSteps; step++ {
 		a.Messages[0].Content = a.systemPrompt()
 		req := ollama.ChatRequest{Model: a.Model, Messages: a.Messages, Options: a.options()}
-		if !a.TextMode {
+		if a.SmallModel {
+			// Small models tend to answer from guesses, so the first step must use a tool.
+			req.Format = a.Tools.ActionSchema(step > 0)
+		} else if !a.TextMode {
 			req.Tools = a.Tools.OllamaTools()
 		}
 
 		filter := &StreamFilter{Emit: func(k SegmentKind, s string) {
 			switch k {
 			case SegText:
-				a.UI.AssistantText(s)
+				if !a.SmallModel { // small-model replies are JSON; the answer is shown once parsed
+					a.UI.AssistantText(s)
+				}
 			case SegThinking:
 				a.UI.Thinking(s)
 			}
@@ -245,10 +253,16 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 
 		content := StripThink(msg.Content)
 		var parsed ParseResult
-		if len(msg.ToolCalls) == 0 {
+		a.Messages = append(a.Messages, ollama.Message{Role: "assistant", Content: content, ToolCalls: msg.ToolCalls})
+		if a.SmallModel {
+			parsed, content = parseAction(content)
+			if len(parsed.Calls) == 0 && content != "" {
+				a.UI.AssistantText(content)
+				a.UI.EndMessage()
+			}
+		} else if len(msg.ToolCalls) == 0 {
 			parsed = ParseTextCalls(content, a.isTool)
 		}
-		a.Messages = append(a.Messages, ollama.Message{Role: "assistant", Content: content, ToolCalls: msg.ToolCalls})
 
 		switch {
 		case len(msg.ToolCalls) > 0:
@@ -433,4 +447,20 @@ func (a *Agent) Compact(ctx context.Context, focus string) error {
 		ollama.Message{Role: "assistant", Content: "Understood. I have the context from the summary and will continue from there."},
 	)
 	return nil
+}
+
+// parseAction reads a small-model reply: a tool call, or the final answer's text.
+func parseAction(content string) (ParseResult, string) {
+	var act struct {
+		Action    string          `json:"action"`
+		Arguments json.RawMessage `json:"arguments"`
+		Message   string          `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(content), &act); err != nil {
+		return ParseResult{Errors: []string{"the reply was not one valid JSON object: " + err.Error()}}, ""
+	}
+	if act.Action == "reply" || act.Action == "" {
+		return ParseResult{}, act.Message
+	}
+	return ParseResult{Calls: []TextCall{{Name: act.Action, Args: act.Arguments}}}, ""
 }

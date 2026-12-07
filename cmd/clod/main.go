@@ -35,6 +35,7 @@ func run() int {
 		prompt    = flag.String("p", "", "run a single prompt non-interactively and exit")
 		yes       = flag.Bool("yes", false, "approve all tool calls without asking")
 		textTools = flag.Bool("text-tools", false, "force text-based tool calling instead of native tools")
+		small     = flag.String("small", "auto", "small-model mode: auto (models under 5B), on or off")
 		noStats   = flag.Bool("no-stats", false, "don't print the tokens/speed/context line after answers")
 		maxSteps  = flag.Int("max-steps", 60, "maximum model calls per prompt")
 		cont      = flag.Bool("continue", false, "resume the most recent conversation in this folder")
@@ -107,6 +108,9 @@ func run() int {
 	ui.ConfigureForModel(ag, info, cfg.NumCtx)
 	if *textTools {
 		ag.TextMode = true
+	}
+	if *small != "auto" {
+		ag.SmallModel = *small == "on"
 	}
 	ag.Reset() // rebuild the system prompt for the selected tool mode
 
