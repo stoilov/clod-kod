@@ -106,7 +106,6 @@ type Agent struct {
 const (
 	maxRepeats      = 4
 	maxParseRetries = 2
-	maxEmptyRetries = 2
 )
 
 // New creates an agent.
@@ -198,7 +197,7 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 			a.UI.Stats(stats)
 		}
 	}()
-	parseRetries, emptyRetries := 0, 0
+	parseRetries := 0
 
 	for step := 0; step < a.MaxSteps; step++ {
 		a.Messages[0].Content = a.systemPrompt()
@@ -295,12 +294,6 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 			}
 			a.UI.Info("Couldn't read the model's tool call (" + parsed.Errors[0] + "). Nothing was executed; asking the model to retry.")
 			a.Messages = append(a.Messages, ollama.Message{Role: "user", Content: parseFeedback(parsed.Errors)})
-		case strings.TrimSpace(content) == "" && len(msg.ToolCalls) == 0 && last.EvalCount > 0 && emptyRetries < maxEmptyRetries:
-			// The model generated tokens but nothing arrived: Ollama drops a native tool call
-			// it cannot parse. Ask again rather than ending the turn with no answer.
-			emptyRetries++
-			a.Messages = a.Messages[:len(a.Messages)-1]
-			a.UI.Info("(the model's reply was lost, probably an unreadable tool call; asking again)")
 		default:
 			if strings.TrimSpace(content) == "" && strings.TrimSpace(msg.Thinking) == "" {
 				a.UI.Info("(the model returned an empty response)")
