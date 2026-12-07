@@ -55,14 +55,12 @@ type ToolFunction struct {
 
 // ChatRequest is the body of POST /api/chat.
 type ChatRequest struct {
-	Model    string         `json:"model"`
-	Messages []Message      `json:"messages"`
-	Tools    []Tool         `json:"tools,omitempty"`
-	Stream   bool           `json:"stream"`
-	Options  map[string]any `json:"options,omitempty"`
-	// Think turns a reasoning model's thinking on or off (nil = model default).
-	Think     *bool  `json:"think,omitempty"`
-	KeepAlive string `json:"keep_alive,omitempty"`
+	Model     string         `json:"model"`
+	Messages  []Message      `json:"messages"`
+	Tools     []Tool         `json:"tools,omitempty"`
+	Stream    bool           `json:"stream"`
+	Options   map[string]any `json:"options,omitempty"`
+	KeepAlive string         `json:"keep_alive,omitempty"`
 }
 
 // ChatResponse is one (possibly streamed) chunk of a chat response.
