@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,5 +207,14 @@ func TestLooseEdit(t *testing.T) {
 		if ok != c.ok || ok && got != c.want {
 			t.Errorf("looseEdit(%q -> %q) = %q, %v", c.old, c.new, got, ok)
 		}
+	}
+}
+
+func TestSchemaPropertyOrder(t *testing.T) {
+	b, _ := json.Marshal(EditTool{}.Schema())
+	s := string(b)
+	p, o, n, r := strings.Index(s, `"path"`), strings.Index(s, `"old_string"`), strings.Index(s, `"new_string"`), strings.Index(s, `"replace_all"`)
+	if !(p < o && o < n && n < r) {
+		t.Fatalf("properties out of order: %s", s)
 	}
 }

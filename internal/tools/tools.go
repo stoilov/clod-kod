@@ -2,11 +2,14 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/stoilov/clod-kod/internal/ollama"
@@ -218,9 +221,45 @@ func schema(required []string, props map[string]map[string]any) map[string]any {
 	}
 	return map[string]any{
 		"type":       "object",
-		"properties": props,
+		"properties": orderedProps{required, props},
 		"required":   required,
 	}
+}
+
+// orderedProps marshals the required properties first, in the order given, then the rest
+// alphabetically. Constrained output (small-model mode) writes keys in schema order, so this
+// makes the model write path and old_string before new_string rather than alphabetically.
+type orderedProps struct {
+	first []string
+	props map[string]map[string]any
+}
+
+func (o orderedProps) MarshalJSON() ([]byte, error) {
+	keys := append([]string{}, o.first...)
+	var rest []string
+	for k := range o.props {
+		if !slices.Contains(o.first, k) {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(rest)
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, k := range append(keys, rest...) {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		kj, _ := json.Marshal(k)
+		vj, err := json.Marshal(o.props[k])
+		if err != nil {
+			return nil, err
+		}
+		b.Write(kj)
+		b.WriteByte(':')
+		b.Write(vj)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
 }
 
 func prop(typ, desc string) map[string]any {

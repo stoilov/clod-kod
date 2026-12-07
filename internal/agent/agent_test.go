@@ -24,13 +24,14 @@ func TestParseTextCalls(t *testing.T) {
 		name string
 		n    int
 	}{
-		"tagged":   {"Let me look.\n<tool_call>\n{\"name\": \"ls\", \"arguments\": {\"path\": \".\"}}\n</tool_call>", "ls", 1},
-		"unclosed": {"<tool_call>{\"name\": \"read\", \"arguments\": {\"path\": \"a\"}}", "read", 1},
-		"two":      {"<tool_call>{\"name\":\"ls\",\"arguments\":{}}</tool_call><tool_call>{\"name\":\"glob\",\"arguments\":{\"pattern\":\"*\"}}</tool_call>", "ls", 2},
-		"fenced":   {"```json\n{\"name\": \"bash\", \"parameters\": {\"command\": \"ls\"}}\n```", "bash", 1},
-		"bare":     {"{\"name\": \"grep\", \"arguments\": \"{\\\"pattern\\\": \\\"x\\\"}\"}", "grep", 1},
-		"wrapped":  {"<tool_call>{\"function\": {\"name\": \"ls\", \"arguments\": {}}}</tool_call>", "ls", 1},
-		"none":     {"Here is some {json-ish} text but no call.", "", 0},
+		"tagged":     {"Let me look.\n<tool_call>\n{\"name\": \"ls\", \"arguments\": {\"path\": \".\"}}\n</tool_call>", "ls", 1},
+		"unclosed":   {"<tool_call>{\"name\": \"read\", \"arguments\": {\"path\": \"a\"}}", "read", 1},
+		"two":        {"<tool_call>{\"name\":\"ls\",\"arguments\":{}}</tool_call><tool_call>{\"name\":\"glob\",\"arguments\":{\"pattern\":\"*\"}}</tool_call>", "ls", 2},
+		"fenced":     {"```json\n{\"name\": \"bash\", \"parameters\": {\"command\": \"ls\"}}\n```", "bash", 1},
+		"bash fence": {"Run it:\n```bash\n{\"name\": \"bash\", \"arguments\": {\"command\": \"ls\"}}\n```", "bash", 1},
+		"bare":       {"{\"name\": \"grep\", \"arguments\": \"{\\\"pattern\\\": \\\"x\\\"}\"}", "grep", 1},
+		"wrapped":    {"<tool_call>{\"function\": {\"name\": \"ls\", \"arguments\": {}}}</tool_call>", "ls", 1},
+		"none":       {"Here is some {json-ish} text but no call.", "", 0},
 	}
 	for name, c := range cases {
 		res := ParseTextCalls(c.in, knownTool)

@@ -22,7 +22,7 @@ type ParseResult struct {
 }
 
 var (
-	fencedJSON = regexp.MustCompile("(?s)```(?:json|tool_call|tool)?[ \\t]*\\n(\\{.*?\\})\\s*```")
+	fencedJSON = regexp.MustCompile("(?s)```(?:[A-Za-z_]*)[ \\t]*\\n(\\{.*?\\})\\s*```")
 	callName   = regexp.MustCompile(`"(?:name|tool)"\s*:\s*"([A-Za-z_][A-Za-z0-9_]*)"`)
 )
 
