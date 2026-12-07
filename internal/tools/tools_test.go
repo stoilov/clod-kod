@@ -184,3 +184,27 @@ func TestEnvRelAndInRoot(t *testing.T) {
 		t.Fatal("sibling folder with the same prefix counted as inside")
 	}
 }
+
+func TestLooseEdit(t *testing.T) {
+	cfg := "{\n  \"name\": \"demo\",\n  \"port\": 8080,\n  \"debug\": false\n}\n"
+	cases := []struct {
+		content, old, new, want string
+		ok                      bool
+	}{
+		// Quotes dropped: only the changed word is replaced inside the real line.
+		{cfg, "port: 8080", "port: 9090", strings.Replace(cfg, "8080", "9090", 1), true},
+		{cfg, "'port': 8080", "'port': 9090", strings.Replace(cfg, "8080", "9090", 1), true},
+		// Ambiguous: two lines match.
+		{"a = 1\na = 1\n", "a=1", "a=2", "", false},
+		// Nothing similar.
+		{cfg, "host: x", "host: y", "", false},
+		// Multi-line old strings are never matched loosely.
+		{cfg, "port: 8080\ndebug: false", "port: 9090\ndebug: false", "", false},
+	}
+	for _, c := range cases {
+		got, _, ok := looseEdit(c.content, c.old, c.new)
+		if ok != c.ok || ok && got != c.want {
+			t.Errorf("looseEdit(%q -> %q) = %q, %v", c.old, c.new, got, ok)
+		}
+	}
+}

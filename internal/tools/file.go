@@ -244,6 +244,7 @@ func (EditTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, e
 		return "", fmt.Errorf("old_string and new_string are identical; nothing to change")
 	}
 	content := string(data)
+	loose := "" // the line changed by a loose match, if any
 	if a.OldString == "" {
 		if content != "" {
 			return "", fmt.Errorf("old_string is empty but the file already has content; use the write tool or give old_string")
@@ -258,7 +259,13 @@ func (EditTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, e
 			a.NewString = strings.ReplaceAll(a.NewString, "\n", "\r\n")
 			n = strings.Count(content, old)
 		}
+		if n == 0 && !a.ReplaceAll {
+			if c, line, ok := looseEdit(content, old, a.NewString); ok {
+				content, loose, n = c, line, -1
+			}
+		}
 		switch {
+		case n == -1: // already edited by looseEdit
 		case n == 0:
 			hint := ""
 			if !env.ReadFiles[p] {
@@ -270,7 +277,7 @@ func (EditTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, e
 		}
 		if a.ReplaceAll {
 			content = strings.ReplaceAll(content, old, a.NewString)
-		} else {
+		} else if n == 1 {
 			content = strings.Replace(content, old, a.NewString, 1)
 		}
 	}
@@ -279,7 +286,69 @@ func (EditTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, e
 		return "", err
 	}
 	env.ReadFiles[p] = true
+	if loose != "" {
+		return "Edited " + env.Rel(p) + ". old_string did not match exactly; changed this line instead:\n" + loose, nil
+	}
 	return "Edited " + env.Rel(p), nil
+}
+
+// looseEdit handles a one-line old_string that matches no text exactly, as small models write
+// when they drop quotes or spacing (port: 8080 for "port": 8080). If exactly one line of the
+// file matches when quotes and whitespace are ignored, the words that differ between old and
+// new are replaced in that line. It returns the new content and the edited line.
+func looseEdit(content, old, new string) (string, string, bool) {
+	key := looseKey(old)
+	if strings.Contains(strings.TrimSpace(old), "\n") || key == "" {
+		return "", "", false
+	}
+	lines := strings.Split(content, "\n")
+	idx := -1
+	for i, l := range lines {
+		if strings.Contains(looseKey(l), key) {
+			if idx >= 0 {
+				return "", "", false // ambiguous
+			}
+			idx = i
+		}
+	}
+	if idx < 0 {
+		return "", "", false
+	}
+	// The changed part, widened to whole words: "8080" -> "9090".
+	pre := 0
+	for pre < len(old) && pre < len(new) && old[pre] == new[pre] {
+		pre++
+	}
+	suf := 0
+	for suf < len(old)-pre && suf < len(new)-pre && old[len(old)-1-suf] == new[len(new)-1-suf] {
+		suf++
+	}
+	for pre > 0 && isWordByte(old[pre-1]) {
+		pre--
+	}
+	for suf > 0 && isWordByte(old[len(old)-suf]) {
+		suf--
+	}
+	from, to := old[pre:len(old)-suf], new[pre:len(new)-suf]
+	line := lines[idx]
+	if strings.TrimSpace(from) == "" || strings.Count(line, from) != 1 {
+		return "", "", false
+	}
+	lines[idx] = strings.Replace(line, from, to, 1)
+	return strings.Join(lines, "\n"), lines[idx], true
+}
+
+func looseKey(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '"' || r == '\'' || r == '`' || r == ' ' || r == '\t' || r == '\r' || r == '\n' {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func isWordByte(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
 // Diff renders a minimal line diff between a and b (common prefix/suffix trimmed),
