@@ -42,8 +42,9 @@ func TestRead(t *testing.T) {
 		t.Fatalf("unexpected read output:\n%s", out)
 	}
 	out = run(t, ReadTool{}, env, `{"path":"main.go","offset":"3","limit":1}`)
-	if strings.Count(out, "\n") != 2 || !strings.Contains(out, "func main") {
-		t.Fatalf("offset/limit not honoured:\n%s", out)
+	// offset is honoured; a tiny limit is raised so the model sees the rest of a short file.
+	if !strings.HasPrefix(out, "     3\tfunc main") || strings.Contains(out, "more lines") {
+		t.Fatalf("offset/limit not handled:\n%s", out)
 	}
 }
 

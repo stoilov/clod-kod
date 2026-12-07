@@ -83,6 +83,9 @@ func (ReadTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, e
 	if limit <= 0 {
 		limit = 2000
 	}
+	// Models ask for a line or two and then answer as if they had read the file; lines are
+	// cheap, so a small limit reads 100.
+	limit = max(limit, 100)
 	end := min(len(lines), start+limit)
 	var b strings.Builder
 	for i := start; i < end; i++ {
