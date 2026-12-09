@@ -144,6 +144,7 @@ Other input:
 | `edit` | ask | exact string replacement, shown as a diff |
 | `write` | ask | create or overwrite a file, shown as a diff |
 | `bash` | ask | run a shell command; timeout 120s by default |
+| `web_fetch` | ask | read a web page as plain text (HTML stripped, capped at 20,000 characters) |
 
 ### Project folder
 

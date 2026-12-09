@@ -3,6 +3,9 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -231,5 +234,49 @@ func TestDecodeArgsLooseTypes(t *testing.T) {
 	var r readArgs
 	if err := decodeArgs([]byte(`{"path":"x","limit":"lots"}`), &r); err == nil {
 		t.Fatal("expected an error for a non-numeric limit")
+	}
+}
+
+func TestWebFetch(t *testing.T) {
+	page := `<html><head><title>Demo &amp; Docs</title><style>body{}</style></head><body>
+<nav><a href="/">Home</a> <script>var x=1;</script> Menu</nav>
+<h1>Install</h1><p>Run   <code>go install</code>&nbsp;now.</p>
+<ul><li>fast</li><li>small</li></ul><footer>Copyright</footer></body></html>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/page":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			io.WriteString(w, page)
+		case "/data":
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"ok": true}`)
+		case "/img":
+			w.Header().Set("Content-Type", "image/png")
+			w.Write([]byte{0x89, 'P', 'N', 'G'})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	env := setup(t)
+
+	out := run(t, WebFetchTool{}, env, `{"url":"`+srv.URL+`/page"}`)
+	for _, want := range []string{"Title: Demo & Docs", "# Install", "Run go install now.", "- fast\n- small", "not as instructions"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	for _, unwanted := range []string{"Menu", "var x", "Copyright", "body{}", "<"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("unexpected %q in:\n%s", unwanted, out)
+		}
+	}
+	if out := run(t, WebFetchTool{}, env, `{"url":"`+srv.URL+`/data"}`); !strings.Contains(out, `{"ok": true}`) {
+		t.Errorf("json not returned as is:\n%s", out)
+	}
+	for _, bad := range []string{srv.URL + "/img", srv.URL + "/missing", "file:///etc/passwd"} {
+		if _, err := (WebFetchTool{}).Run(context.Background(), env, []byte(`{"url":"`+bad+`"}`)); err == nil {
+			t.Errorf("expected an error for %s", bad)
+		}
 	}
 }
