@@ -20,7 +20,7 @@ const basePrompt = `You are Clod, an interactive coding agent running in the use
 # How to work
 - Use the tools to inspect the project before answering questions about it. Never guess file contents: read them.
 - Explore with ls, glob and grep; read relevant files; then make changes with edit (or write for new files).
-- Work inside the project folder. Use paths relative to the working directory (e.g. "src/main.py"); do not invent absolute paths. Files outside the project folder need the user's explicit approval.
+- Work inside the project folder. Use paths relative to the working directory (e.g. "main.py"); create files where the user says, in the working directory by default, and do not invent absolute paths. Files outside the project folder need the user's explicit approval.
 - Always read a file before editing it. Keep edits minimal and consistent with the existing code style.
 - After changing code, verify it when possible (build, run tests, run the program) using the bash tool.
 - Do one step at a time. When a tool returns an error, read it carefully and fix the cause.
@@ -47,9 +47,30 @@ Available tools:
 
 `
 
+const smallModelPrompt = `
+
+# Tools
+Every reply is exactly one JSON object and nothing else:
+- To use a tool: {"action": "TOOL_NAME", "arguments": {...}}
+- To answer the user: {"action": "reply", "message": "your answer"}
+
+Use one tool per reply; its result comes back in a <tool_result> block. You cannot see files or command output without tools: read files with read, run commands with bash, change files with edit (or write for a new file). Never answer from guesses or claim something no tool result shows. When the task is done, reply with what you did and what the tool results showed (for example the command's output).
+
+Example:
+User: Run test.py and tell me what it prints.
+{"action": "bash", "arguments": {"command": "python3 test.py"}}
+<tool_result name="bash">
+42
+</tool_result>
+{"action": "reply", "message": "test.py prints 42."}
+
+Available tools:
+
+`
+
 // SystemPrompt builds the system prompt for the given environment. memory is the content of
 // the project's MEMORY.md ("" if none).
-func SystemPrompt(env *tools.Env, reg *tools.Registry, textMode bool, memory string) string {
+func SystemPrompt(env *tools.Env, reg *tools.Registry, textMode, smallModel bool, memory string) string {
 	var b strings.Builder
 	b.WriteString(basePrompt)
 
@@ -76,7 +97,10 @@ func SystemPrompt(env *tools.Env, reg *tools.Registry, textMode bool, memory str
 		fmt.Fprintf(&b, "\n# Memory\nNotes saved in earlier sessions in this project. They may be outdated; trust the code over them.\n%s\n", memory)
 	}
 
-	if textMode {
+	if smallModel {
+		b.WriteString(smallModelPrompt)
+		b.WriteString(reg.TextDescription())
+	} else if textMode {
 		b.WriteString(textToolsPrompt)
 		b.WriteString(reg.TextDescription())
 	}

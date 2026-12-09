@@ -22,7 +22,8 @@ type ParseResult struct {
 }
 
 var (
-	fencedJSON = regexp.MustCompile("(?s)```(?:json|tool_call|tool)?[ \\t]*\\n(\\{.*?\\})\\s*```")
+	fencedJSON = regexp.MustCompile("(?s)```(?:[A-Za-z_]*)[ \\t]*\\n(\\{.*?\\})\\s*```")
+	inlineCall = regexp.MustCompile(`\{\s*"(?:name|tool)"\s*:`)
 	callName   = regexp.MustCompile(`"(?:name|tool)"\s*:\s*"([A-Za-z_][A-Za-z0-9_]*)"`)
 )
 
@@ -69,6 +70,9 @@ func ParseTextCalls(content string, isTool func(string) bool) ParseResult {
 		trimmed := strings.TrimSpace(content)
 		if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") {
 			candidates = append(candidates, trimmed)
+		} else if loc := inlineCall.FindStringIndex(content); loc != nil {
+			// "I will use the edit tool: {"name": "edit", ...}" — a call inside prose.
+			candidates = append(candidates, content[loc[0]:])
 		}
 	}
 	for _, c := range candidates {

@@ -101,6 +101,7 @@ cat err.log | clod -p "why does this fail?"
 | `-p` | run one prompt and exit |
 | `-yes` | approve all tool calls without asking |
 | `-text-tools` | force text-based tool calling |
+| `-small auto\|on\|off` | small-model mode (default: on for models under 5B) |
 | `-max-steps` | max model calls per prompt (default 60) |
 | `-c`, `-continue` | resume the most recent conversation in this folder |
 | `-r`, `-resume` | choose an earlier conversation in this folder to resume |
@@ -126,6 +127,7 @@ cat err.log | clod -p "why does this fail?"
 | `/stats` | toggle the stats line after answers |
 | `/think` | toggle showing model reasoning |
 | `/textmode` | toggle text-based tool calling |
+| `/smallmode` | toggle small-model mode |
 | `/help`, `/exit` | |
 
 Other input:
@@ -176,6 +178,7 @@ Each project folder also has a personal `MEMORY.md`, loaded into every session a
 - Other models are detected from `/api/show` capabilities, or from the "does not support tools" error, and switch to **text-based tool calling**.
   In that mode the tools are described in the prompt and the model writes `<tool_call>{…}</tool_call>` blocks, which clod parses.
   Calls that models write as plain JSON or in fenced code blocks are also parsed, even in native mode.
+- **Small-model mode** is on automatically for models under 5B parameters. Ollama constrains each reply to one JSON object: a tool call whose arguments match the tool's schema, or the final answer. The first step of each turn must use a tool, because small models otherwise answer from guesses. This avoids broken JSON, invented tool names and dropped calls. Turn it on or off with `-small on|off` or `/smallmode`.
 - `<think>` reasoning is displayed dimmed and is not kept in the history.
 - Tool calls written in slightly broken JSON are repaired: Python `"""` strings, raw newlines inside strings, trailing commas. Calls that still can't be read are reported back to the model ("nothing was executed"), so it retries instead of claiming it made a change. Code blocks only count as calls when they name one of clod's tools, so example JSON in an answer is never executed.
 - A loop guard stops the turn if the model repeats an identical tool call.
@@ -189,6 +192,16 @@ Config is stored in `~/.config/clod/config.json`.
 ```sh
 go test ./...
 ```
+
+### Measuring tool use with real models
+
+`clod-eval` runs the agent against an Ollama model on a few fixed tasks (create a file, run a command, read a file, edit a file, a two-step task). Every run gets a fresh temporary folder and auto-approved tools. It checks the result on disk and in the answer, and prints success counts per model:
+
+```sh
+go run ./cmd/clod-eval -models qwen2.5-coder:1.5b,qwen3:1.7b -runs 3 -v
+```
+
+Use it to check whether a change to prompts or tool calling actually helps.
 
 Layout:
 - `cmd/clod`: entry point and flags

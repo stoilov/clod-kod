@@ -55,12 +55,14 @@ type ToolFunction struct {
 
 // ChatRequest is the body of POST /api/chat.
 type ChatRequest struct {
-	Model     string         `json:"model"`
-	Messages  []Message      `json:"messages"`
-	Tools     []Tool         `json:"tools,omitempty"`
-	Stream    bool           `json:"stream"`
-	Options   map[string]any `json:"options,omitempty"`
-	KeepAlive string         `json:"keep_alive,omitempty"`
+	Model    string         `json:"model"`
+	Messages []Message      `json:"messages"`
+	Tools    []Tool         `json:"tools,omitempty"`
+	Stream   bool           `json:"stream"`
+	Options  map[string]any `json:"options,omitempty"`
+	// Format constrains the reply to JSON matching this schema.
+	Format    any    `json:"format,omitempty"`
+	KeepAlive string `json:"keep_alive,omitempty"`
 }
 
 // ChatResponse is one (possibly streamed) chunk of a chat response.
@@ -121,6 +123,14 @@ func (s *ShowResponse) ContextLength() int {
 				return int(f)
 			}
 		}
+	}
+	return 0
+}
+
+// ParameterCount returns the model's number of parameters if reported.
+func (s *ShowResponse) ParameterCount() int64 {
+	if f, ok := s.ModelInfo["general.parameter_count"].(float64); ok {
+		return int64(f)
 	}
 	return 0
 }

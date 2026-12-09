@@ -66,6 +66,7 @@ func init() {
 		{name: "yolo", help: "Toggle auto-approval of all tool calls", run: (*REPL).cmdYolo},
 		{name: "stats", help: "Toggle the tokens/speed/context line after each answer", run: (*REPL).cmdStats},
 		{name: "think", help: "Toggle showing the model's reasoning", run: (*REPL).cmdThink},
+		{name: "smallmode", help: "Toggle small-model mode (each reply is one JSON tool call or answer)", run: (*REPL).cmdSmallMode},
 		{name: "textmode", help: "Toggle text-based tool calling (for models without native tools)", run: (*REPL).cmdTextMode},
 		{name: "exit", help: "Quit", run: func(*REPL, string) bool { return true }, alias: []string{"quit", "q"}},
 	}
@@ -90,11 +91,7 @@ func findCommand(name string) *command {
 func (r *REPL) Banner() {
 	t := r.Term
 	t.Printf("%s %s", t.c(bold+magenta, "✻ clod"), t.c(gray, "v"+Version+" — a terminal coding agent for local models"))
-	mode := "native tools"
-	if r.Agent.TextMode {
-		mode = "text tools"
-	}
-	t.Dimf("  model: %s (%s)  ·  ollama: %s", r.Agent.Model, mode, r.Client.Host)
+	t.Dimf("  model: %s (%s)  ·  ollama: %s", r.Agent.Model, ToolMode(r.Agent), r.Client.Host)
 	t.Dimf("  project folder: %s  (files outside it always need approval)", r.Agent.Env.Root)
 	if name, _ := agent.ProjectInstructions(r.Agent.Env.Root); name != "" {
 		t.Dimf("  loaded project instructions from %s", name)
@@ -493,11 +490,7 @@ func (r *REPL) SwitchModel(name string) error {
 	}
 	ConfigureForModel(r.Agent, info, r.Config.NumCtx)
 	r.Agent.Model = name
-	mode := "native tool calling"
-	if r.Agent.TextMode {
-		mode = "text-based tool calling"
-	}
-	r.Term.Printf("Switched to %s %s", r.Term.c(bold, name), r.Term.c(gray, "("+mode+", num_ctx "+strconv.Itoa(r.Agent.NumCtx)+")"))
+	r.Term.Printf("Switched to %s %s", r.Term.c(bold, name), r.Term.c(gray, "("+ToolMode(r.Agent)+", num_ctx "+strconv.Itoa(r.Agent.NumCtx)+")"))
 	r.Config.Model = name
 	if err := config.Save(r.Config); err != nil {
 		r.Term.Dimf("(could not save config: %v)", err)
@@ -509,8 +502,25 @@ func (r *REPL) SwitchModel(name string) error {
 // (2-4K tokens) is too small for agentic work.
 const DefaultNumCtx = 16384
 
-// ConfigureForModel sets text mode and context size from the model's capabilities.
+// SmallModelParams is the size below which models get small-model mode: replies constrained
+// to one JSON action, which small models follow more reliably than free-form tool calls.
+const SmallModelParams = 5_000_000_000
+
+// ToolMode describes how the agent calls tools.
+func ToolMode(a *agent.Agent) string {
+	switch {
+	case a.SmallModel:
+		return "small-model mode"
+	case a.TextMode:
+		return "text tools"
+	}
+	return "native tools"
+}
+
+// ConfigureForModel sets small-model mode, text mode and context size from the model's capabilities.
 func ConfigureForModel(a *agent.Agent, info *ollama.ShowResponse, numCtx int) {
+	n := info.ParameterCount()
+	a.SmallModel = n > 0 && n < SmallModelParams
 	if has, ok := info.HasCapability("tools"); ok {
 		a.TextMode = !has
 	} else {
@@ -560,14 +570,10 @@ func (r *REPL) cmdCompact(focus string) bool {
 func (r *REPL) cmdStatus(string) bool {
 	t := r.Term
 	a := r.Agent
-	mode := "native"
-	if a.TextMode {
-		mode = "text"
-	}
 	used := a.ContextTokens()
 	t.Printf("%-14s %s", "model", t.c(bold, a.Model))
 	t.Printf("%-14s %s", "ollama", r.Client.Host)
-	t.Printf("%-14s %s", "tool calling", mode)
+	t.Printf("%-14s %s", "tool calling", ToolMode(a))
 	t.Printf("%-14s ~%d / %d tokens (%d messages)", "context", used, a.NumCtx, len(a.Messages))
 	t.Printf("%-14s %s", "project", a.Env.Root)
 	if a.Env.Cwd != a.Env.Root {
@@ -650,6 +656,12 @@ func (r *REPL) cmdStats(string) bool {
 func (r *REPL) cmdThink(string) bool {
 	r.Term.ShowThinking = !r.Term.ShowThinking
 	r.Term.Printf("Show thinking: %v", r.Term.ShowThinking)
+	return false
+}
+
+func (r *REPL) cmdSmallMode(string) bool {
+	r.Agent.SmallModel = !r.Agent.SmallModel
+	r.Term.Printf("Small-model mode: %v", r.Agent.SmallModel)
 	return false
 }
 

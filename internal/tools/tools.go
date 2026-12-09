@@ -2,11 +2,15 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/stoilov/clod-kod/internal/ollama"
@@ -167,6 +171,37 @@ func (r *Registry) OllamaTools() []ollama.Tool {
 }
 
 // TextDescription documents the tools in plain text, for models without native tool calling.
+// ActionSchema is a JSON schema for one reply in small-model mode: a single tool call
+// ({"action": name, "arguments": {...}}) or, if allowReply, a final answer
+// ({"action": "reply", "message": "..."}).
+//
+// "action" must sort before "arguments": the JSON keys come out in alphabetical order, and the
+// model has to choose the action before it writes anything else.
+func (r *Registry) ActionSchema(allowReply bool) map[string]any {
+	var options []any
+	for _, t := range r.tools {
+		options = append(options, map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"action":    map[string]any{"type": "string", "enum": []string{t.Name()}},
+				"arguments": t.Schema(),
+			},
+			"required": []string{"action", "arguments"},
+		})
+	}
+	if allowReply {
+		options = append(options, map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"action":  map[string]any{"type": "string", "enum": []string{"reply"}},
+				"message": map[string]any{"type": "string"},
+			},
+			"required": []string{"action", "message"},
+		})
+	}
+	return map[string]any{"anyOf": options}
+}
+
 func (r *Registry) TextDescription() string {
 	var b strings.Builder
 	for _, t := range r.tools {
@@ -187,9 +222,45 @@ func schema(required []string, props map[string]map[string]any) map[string]any {
 	}
 	return map[string]any{
 		"type":       "object",
-		"properties": props,
+		"properties": orderedProps{required, props},
 		"required":   required,
 	}
+}
+
+// orderedProps marshals the required properties first, in the order given, then the rest
+// alphabetically. Constrained output (small-model mode) writes keys in schema order, so this
+// makes the model write path and old_string before new_string rather than alphabetically.
+type orderedProps struct {
+	first []string
+	props map[string]map[string]any
+}
+
+func (o orderedProps) MarshalJSON() ([]byte, error) {
+	keys := append([]string{}, o.first...)
+	var rest []string
+	for k := range o.props {
+		if !slices.Contains(o.first, k) {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(rest)
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, k := range append(keys, rest...) {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		kj, _ := json.Marshal(k)
+		vj, err := json.Marshal(o.props[k])
+		if err != nil {
+			return nil, err
+		}
+		b.Write(kj)
+		b.WriteByte(':')
+		b.Write(vj)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
 }
 
 func prop(typ, desc string) map[string]any {
@@ -213,27 +284,37 @@ func decodeArgs(args json.RawMessage, v any) error {
 	if err := json.Unmarshal(args, &m); err != nil {
 		return fmt.Errorf("invalid arguments: %v", err)
 	}
-	// Re-encode after loosening types, so "10" works for an int field and "true" for a bool.
-	b, _ := json.Marshal(m)
-	if err := json.Unmarshal(b, v); err == nil {
-		return nil
-	}
-	for k, x := range m {
-		if s, ok := x.(string); ok {
-			var y any
-			if json.Unmarshal([]byte(s), &y) == nil {
-				switch y.(type) {
-				case float64, bool:
-					m[k] = y
-				}
+	// Models send "10" for an int, "true" for a bool and 9090 for a string. Fix the field the
+	// decoder complains about and retry.
+	for range len(m) + 1 {
+		b, _ := json.Marshal(m)
+		err := json.Unmarshal(b, v)
+		var te *json.UnmarshalTypeError
+		if err == nil || !errors.As(err, &te) {
+			if err != nil {
+				return fmt.Errorf("invalid arguments: %v", err)
 			}
+			return nil
+		}
+		x, ok := m[te.Field]
+		if !ok {
+			return fmt.Errorf("invalid arguments: %v", err)
+		}
+		switch y := x.(type) {
+		case string:
+			var z any
+			if json.Unmarshal([]byte(y), &z) != nil {
+				return fmt.Errorf("invalid arguments: %v", err)
+			}
+			m[te.Field] = z
+		case float64, bool:
+			j, _ := json.Marshal(y)
+			m[te.Field] = string(j)
+		default:
+			return fmt.Errorf("invalid arguments: %v", err)
 		}
 	}
-	b, _ = json.Marshal(m)
-	if err := json.Unmarshal(b, v); err != nil {
-		return fmt.Errorf("invalid arguments: %v", err)
-	}
-	return nil
+	return fmt.Errorf("invalid arguments")
 }
 
 func truncate(s string, n int) string {

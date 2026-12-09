@@ -24,13 +24,15 @@ func TestParseTextCalls(t *testing.T) {
 		name string
 		n    int
 	}{
-		"tagged":   {"Let me look.\n<tool_call>\n{\"name\": \"ls\", \"arguments\": {\"path\": \".\"}}\n</tool_call>", "ls", 1},
-		"unclosed": {"<tool_call>{\"name\": \"read\", \"arguments\": {\"path\": \"a\"}}", "read", 1},
-		"two":      {"<tool_call>{\"name\":\"ls\",\"arguments\":{}}</tool_call><tool_call>{\"name\":\"glob\",\"arguments\":{\"pattern\":\"*\"}}</tool_call>", "ls", 2},
-		"fenced":   {"```json\n{\"name\": \"bash\", \"parameters\": {\"command\": \"ls\"}}\n```", "bash", 1},
-		"bare":     {"{\"name\": \"grep\", \"arguments\": \"{\\\"pattern\\\": \\\"x\\\"}\"}", "grep", 1},
-		"wrapped":  {"<tool_call>{\"function\": {\"name\": \"ls\", \"arguments\": {}}}</tool_call>", "ls", 1},
-		"none":     {"Here is some {json-ish} text but no call.", "", 0},
+		"tagged":     {"Let me look.\n<tool_call>\n{\"name\": \"ls\", \"arguments\": {\"path\": \".\"}}\n</tool_call>", "ls", 1},
+		"unclosed":   {"<tool_call>{\"name\": \"read\", \"arguments\": {\"path\": \"a\"}}", "read", 1},
+		"two":        {"<tool_call>{\"name\":\"ls\",\"arguments\":{}}</tool_call><tool_call>{\"name\":\"glob\",\"arguments\":{\"pattern\":\"*\"}}</tool_call>", "ls", 2},
+		"fenced":     {"```json\n{\"name\": \"bash\", \"parameters\": {\"command\": \"ls\"}}\n```", "bash", 1},
+		"bash fence": {"Run it:\n```bash\n{\"name\": \"bash\", \"arguments\": {\"command\": \"ls\"}}\n```", "bash", 1},
+		"in prose":   {"I will use edit:\n\n{\"name\": \"edit\", \"parameters\": {\"path\": \"c.json\", \"old_string\": \"a\", \"new_string\": \"b\"}}", "edit", 1},
+		"bare":       {"{\"name\": \"grep\", \"arguments\": \"{\\\"pattern\\\": \\\"x\\\"}\"}", "grep", 1},
+		"wrapped":    {"<tool_call>{\"function\": {\"name\": \"ls\", \"arguments\": {}}}</tool_call>", "ls", 1},
+		"none":       {"Here is some {json-ish} text but no call.", "", 0},
 	}
 	for name, c := range cases {
 		res := ParseTextCalls(c.in, knownTool)
@@ -380,5 +382,33 @@ func TestMemoryInSystemPrompt(t *testing.T) {
 	}
 	if sys := (*reqs)[0].Messages[0].Content; !strings.Contains(sys, "# Memory") || !strings.Contains(sys, "- build with make") {
 		t.Fatalf("memory not in the system prompt:\n%s", sys)
+	}
+}
+
+func TestAgentSmallModelMode(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("hello world\n"), 0o644)
+	srv, reqs := fakeOllama(t, true, []ollama.Message{
+		{Content: `{"action": "read", "arguments": {"path": "hello.txt"}}`},
+		{Content: `{"action": "reply", "message": "It says hello world."}`},
+	})
+	ui := &fakeUI{}
+	a := New(ollama.New(srv.URL), "fake", tools.Default(), tools.NewEnv(dir), ui)
+	a.SmallModel = true
+	if err := a.Run(context.Background(), "what does hello.txt say?"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ui.text.String(); got != "It says hello world." {
+		t.Fatalf("only the answer should be shown, got %q", got)
+	}
+	if len(ui.tools) != 1 || ui.tools[0] != "read:hello.txt" {
+		t.Fatalf("expected one read call, got %v", ui.tools)
+	}
+	req := (*reqs)[1]
+	if req.Format == nil || len(req.Tools) != 0 {
+		t.Fatal("small-model mode should constrain the format and send no native tools")
+	}
+	if res := req.Messages[3]; !strings.Contains(res.Content, "hello world") {
+		t.Fatalf("tool result not sent back: %+v", res)
 	}
 }
