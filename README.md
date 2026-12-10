@@ -145,6 +145,9 @@ Other input:
 | `write` | ask | create or overwrite a file, shown as a diff |
 | `bash` | ask | run a shell command; timeout 120s by default |
 | `web_fetch` | ask | read a web page as plain text (HTML stripped, capped at 20,000 characters) |
+| `web_search` | ask | search Wikipedia (articles with their opening paragraphs), GitHub repositories, or the whole web through the Brave Search API |
+
+`web_search` needs no setup for Wikipedia and GitHub. For general web search, get a Brave Search API key (https://brave.com/search/api/) and set `BRAVE_API_KEY`; the model then searches the web by default. Setting `GITHUB_TOKEN` is optional and raises GitHub's rate limit.
 
 ### Project folder
 
