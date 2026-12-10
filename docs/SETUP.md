@@ -168,6 +168,28 @@ source ~/clod-quantum/bin/activate && cd ~/research && clod -m "<model>"
 
 To leave, close Termux or press Ctrl+B then D. clod keeps working, and the same command brings you back to where it was. While you're away, a task waits at any permission prompt until you return.
 
+### Using the PC as a client too
+
+On the PC, open a WSL (Ubuntu) tab in Windows Terminal and run the same command:
+
+```bash
+tmux new -A -s clod
+```
+
+You're in the same session as the phone: same conversation, same running task. Start something on the PC and check on it from the phone, or the other way round. Both can be attached at the same time.
+
+tmux fits the window to the smallest attached screen, so the PC window shrinks to phone width while the phone is attached. To have the size follow whichever screen you used last, run this once in WSL:
+
+```bash
+echo 'set -g window-size latest' >> ~/.tmux.conf
+tmux source-file ~/.tmux.conf 2>/dev/null || true   # applies it to a running tmux
+```
+
+Other options:
+
+- `tmux attach -d -t clod` takes the session over and disconnects the other screen.
+- Separate sessions run side by side, for example `tmux new -A -s sweep` for a long simulation and `tmux new -A -s chat` for questions, and either device can attach to either one.
+
 ## Keeping the PC available 24/7
 
 - **No sleep:** Settings → System → Power → Screen and sleep → **when plugged in, put my device to sleep after: Never**. The screen may still turn off.
