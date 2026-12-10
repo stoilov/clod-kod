@@ -1,13 +1,15 @@
-# clod: a local AI assistant for quantum error-correction research
+# clod: a local AI assistant for quantum computing research
 
 ## Purpose
 
-clod started as a lean copy of a coding assistant for local Ollama models. The new goal is narrower and more useful. clod becomes a research assistant for **quantum computing, starting with quantum error correction (QEC)**. It runs a local AI model and quantum simulators on one ordinary PC.
+clod started as a lean copy of a coding assistant for local Ollama models. The new goal is narrower and more useful. clod becomes a research assistant for **quantum computing research**. It runs a local AI model and quantum simulators on one ordinary PC.
+
+**Scope:** any quantum research problem that one PC can simulate (see "Research areas"). **Quantum error correction (QEC) is the first focus, not the limit.** It was chosen because the field needs work and fits a PC well.
 
 It serves three aims:
 
 - **Learning by doing.** clod teaches the field through small experiments that run on the PC, each tied to a research goal, for people who know Python but are new to quantum computing.
-- **Research.** clod runs, checks, records and visualizes simulations of error-correcting codes and decoders, aimed at questions that are still open.
+- **Research.** clod runs, checks, records and visualizes simulations of quantum systems (error-correcting codes and decoders, algorithms, physical models, noise), aimed at questions that are still open.
 - **Papers.** Research is meant to be published. Results move from logged runs to papers through three gates (new, solid, worth it); see "From results to papers".
 
 ## Guiding principle
@@ -65,12 +67,27 @@ QEC work runs mostly on Stim, on the CPU, so it doesn't compete with the model f
 - sinter needs the `if __name__ == "__main__":` guard on Windows.
 - WSL2 is optional and not required.
 
+## Research areas
+
+Areas that fit one PC, with examples of the kind of question each allows. Each new question starts with a literature check.
+
+| Area | Example questions | Main tools |
+|---|---|---|
+| **Quantum error correction** (first focus) | How do new codes and decoders perform under realistic noise? | Stim, sinter, PyMatching, ldpc |
+| **Algorithms and variational methods** | How do VQE and QAOA behave on small instances: optimizers, noise, trainability ("barren plateaus")? | Qiskit, PennyLane |
+| **Simulating physical systems** | How large is the real Trotter error compared with the proven bounds? How do spin models and small molecules behave? | OpenFermion, QuTiP, quimb |
+| **Noise, characterization and benchmarking** | How do benchmarking protocols respond to realistic, correlated or drifting noise? | Qiskit Aer, QuTiP |
+| **Compilation and circuit optimization** | How far can gate and T-counts be reduced? What does routing to a hardware layout cost? | PyZX, Qiskit transpiler |
+| **Quantum information theory, numerically** | Entanglement measures, channel capacities and nonlocality, often as semidefinite programs | NumPy, SciPy, CVXPY |
+| **Many-body physics and tensor networks** | Larger, weakly entangled systems | quimb, MPS simulators |
+
 ## Software stack
 
 - **Controller:** clod, in Go, with no dependencies beyond the standard library.
 - **Python session:** a long-running Python process (a Jupyter kernel) on the PC that keeps state between steps.
 - **QEC:** Stim (circuits and sampling), sinter (parallel sweeps), PyMatching (matching decoder) and ldpc (BP-OSD decoder for qLDPC codes).
 - **General:** Qiskit with Aer, QuTiP, quimb, and OpenQASM 3 as the exchange format.
+- **Other areas, added as projects need them:** PennyLane (variational methods), OpenFermion (chemistry and physics Hamiltonians), PyZX (circuit optimization), CVXPY (semidefinite programs).
 - **Plots:** matplotlib for files; the web dashboard later.
 
 ## Tools for the model
@@ -81,7 +98,8 @@ QEC work runs mostly on Stim, on the CPU, so it doesn't compete with the model f
 - **`simulate`**: runs a circuit (QASM, Qiskit or Stim) with a chosen backend, shot count and noise model.
   - It estimates memory first and refuses runs that won't fit.
   - It returns a compact summary; the full data goes to disk.
-- **`qec_experiment`**: the main tool.
+- **Domain toolkits:** tools specific to one area, built on the general ones. QEC comes first; other areas get their own as projects need them.
+- **`qec_experiment`** (QEC toolkit):
   - **Inputs:**
     - code family: repetition, surface, color, bivariate bicycle, or custom check matrices;
     - distances, rounds, and a sweep of noise strengths;
@@ -89,6 +107,10 @@ QEC work runs mostly on Stim, on the CPU, so it doesn't compete with the model f
     - decoder: matching, BP-OSD or union-find.
   - **Outputs:** logical error rates with error bars, a threshold estimate and a plot.
   - Sweeps run in the background and can resume after a stop.
+- **Later toolkits, for example:**
+  - `variational_run`: optimizes a parameterized circuit and records the energy at each iteration;
+  - `time_evolution`: compares Trotterized evolution with the exact result, with the error;
+  - `compile`: optimizes or routes a circuit and reports the gate and T-counts before and after.
 - **`circuit_info`**: qubits, depth, gate counts, T-count and connectivity, plus mapping to a hardware layout.
 
 ### Verification
@@ -110,8 +132,14 @@ QEC work runs mostly on Stim, on the CPU, so it doesn't compete with the model f
 
 ## Visualization
 
-- **Standard plots:** threshold curves (logical vs. physical error rate, one curve per distance), decoder comparisons, histograms, Bloch spheres and state plots.
-- **Circuit diagrams:** SVG, from Stim and Qiskit.
+- **General plots:**
+  - histograms, Bloch spheres, density matrices;
+  - Wigner functions (for bosonic states such as cat qubits);
+  - expectation values over time;
+  - entanglement entropy;
+  - optimization traces and energy landscapes.
+- **QEC plots:** threshold curves (logical vs. physical error rate, one curve per distance) and decoder comparisons.
+- **Circuit diagrams:** SVG, from Stim and Qiskit, including before-and-after views of optimized circuits.
 - **QEC views:**
   - the code lattice, with errors, syndromes and the decoder's correction drawn on it;
   - the detector error model as a graph;
@@ -160,14 +188,21 @@ The interface to the PC, for the phone and the PC alike.
 
 **The lab**
 
-- **Experiment list:** status, parameters, run ID and duration, filterable by code, decoder and noise model.
+- **Experiment list:** status, parameters, run ID and duration, filterable by area and by any parameter (code, decoder, noise model, algorithm, …).
 - **Live progress:** shots done and time left, with error-rate estimates narrowing as shots accumulate, so a sweep can be stopped once the answer is clear.
 - **Re-run with changes:** a form to change a parameter and run again without involving the model.
 - **Compare runs** side by side.
 - **Resource monitor:** CPU, RAM, GPU and VRAM use, and which model is loaded.
 - **Night shift:** queue experiments with a time budget so the PC works overnight, then a **morning report**: what ran, what was found, what needs a decision.
 
-**Error-correction views**
+**General views**
+
+- **States:** Bloch spheres, density matrices and Wigner functions, with the step of the circuit chosen by a slider.
+- **Circuits:** diagrams, with before-and-after views for optimized circuits, and an "Open in Quirk" button for small ones.
+- **Optimization runs:** energy or cost over iterations, live, for variational methods.
+- **Time evolution:** observables over time, with the exact and approximate results compared.
+
+**Error-correction views** (the first domain; other areas get their own views as projects need them)
 
 - **Interactive threshold plots:**
   - log scale, one curve per distance;
@@ -183,7 +218,7 @@ The interface to the PC, for the phone and the PC alike.
   3. see the decoder's correction;
   4. see whether the logical qubit survived.
 - **Circuit views:** Stim's own diagrams (timelines, detector slices, the 3D matching graph), with "Open in Crumble" and "Open in Quirk" buttons. These free browser tools are widely used in the field for editing Stim circuits and exploring small circuits.
-- **Noise-model editor:** sliders for error rates and bias, with a preview of what each setting means.
+- **Noise-model editor:** sliders for error rates and bias, with a preview of what each setting means. It is shared by all areas.
 
 **Explanations and proofs**
 
@@ -203,7 +238,10 @@ Helper texts make the math understandable, wherever it appears:
   - why distance d corrects up to ⌊(d−1)/2⌋ errors;
   - how decoding becomes minimum-weight matching;
   - how bias changes which errors matter;
-  - how a bivariate bicycle code's [[n, k, d]] follows from its two polynomials.
+  - how a bivariate bicycle code's [[n, k, d]] follows from its two polynomials;
+  - why Grover's search needs about √N steps;
+  - how Trotter error grows with the time step;
+  - why entangled states violate Bell inequalities.
 
 **Learning**
 
@@ -247,14 +285,28 @@ The other views arrive with the phases that build their tools.
 
 Each step leaves a runnable experiment, a plot and a short note in the project.
 
-1. **Classical repetition code:** majority vote, and why redundancy helps.
-2. **Qubits, Pauli errors (X/Z) and measurement:** why qubits can't simply be copied.
-3. **Stabilizers:** detecting errors without looking at the data.
-4. **Repetition code in Stim:** a first threshold plot.
-5. **Surface code:** matching decoders and the ~1% threshold.
-6. **Biased noise** and the XZZX surface code.
-7. **qLDPC and bivariate bicycle codes:** BP-OSD decoding, then reproducing IBM's [[144,12,12]] "gross code" results.
-8. **The research question** below.
+**Foundations** (shared by every area)
+
+1. **Qubits, gates and measurement:** superposition, the Bloch sphere, and why measurement is probabilistic.
+2. **Entanglement:** Bell states, and why correlations can be stronger than any classical ones.
+3. **Circuits and simulators:** the same circuit as a statevector, as samples, and as a Stim circuit; what each simulator can and can't do.
+4. **Noise:** density matrices, Pauli errors (X/Z), decoherence, and why qubits can't simply be copied.
+
+**Tracks** (follow one per project)
+
+- **QEC track** (the first project):
+  1. the classical repetition code: majority vote, and why redundancy helps;
+  2. stabilizers: detecting errors without looking at the data;
+  3. the repetition code in Stim: a first threshold plot;
+  4. the surface code: matching decoders and the ~1% threshold;
+  5. biased noise and the XZZX surface code;
+  6. qLDPC and bivariate bicycle codes: BP-OSD decoding, then reproducing IBM's [[144,12,12]] "gross code" results;
+  7. the first research question, below.
+- **Algorithms track:** the quantum Fourier transform and Grover's search; phase estimation; variational methods (VQE, QAOA).
+- **Simulation track:** Hamiltonians and time evolution; Trotterization and its error; small spin models and molecules.
+- **Information track:** entanglement measures, quantum channels, nonlocality.
+
+Other tracks are added when a project needs them.
 
 ## First research question
 
@@ -267,6 +319,15 @@ Each step leaves a runnable experiment, a plot and a short note in the project.
   - Which decoders work best under bias?
   - How much survives realistic gates that don't preserve bias?
 - **Milestone before anything new:** reproduce the known results, the surface-code threshold and the gross-code error rates, locally. This also validates the toolchain.
+
+## Later directions
+
+Candidate projects in other areas, each sized for one PC. Each starts with a literature check, then reproduces a known result:
+
+- **Trotter error in practice:** how the real error on concrete models compares with the proven bounds.
+- **Variational methods under noise:** which optimizers and circuit shapes stay trainable as noise grows.
+- **Circuit optimization:** gate and T-count reductions for common subroutines, checked for equivalence.
+- **Benchmarking under realistic noise:** how benchmarking protocols respond to correlated or drifting noise.
 
 ## From results to papers
 
@@ -319,7 +380,7 @@ When a result isn't ready, it stays a finding, possibly in a short internal note
 - **Publishing:**
   - an arXiv preprint in quant-ph. First-time submitters may need an endorsement from an established author in the category;
   - code and data archived with a DOI, for example a Zenodo release of the research repository;
-  - optionally a journal. *Quantum* is open access and takes submissions straight from arXiv; *PRX Quantum* and *Physical Review A* are other common venues for error-correction work.
+  - optionally a journal. *Quantum* is open access and takes submissions straight from arXiv; *PRX Quantum* and *Physical Review A* are other common venues for quantum computing research.
 
 ## Phases
 
@@ -331,7 +392,8 @@ When a result isn't ready, it stays a finding, possibly in a short internal note
 | **3** | `verify`, `code_params`, automatic result checks |
 | **4** | `arxiv_search`, local document search, research notes, playbooks, tutor mode; in the app: explanations and proofs, the learning tracker, the interactive lattice, code and circuit views, the noise-model editor, night shift |
 | **5** | **Papers:** the findings log, the gate records, the `paper` playbook (LaTeX template, figures from the log, BibTeX, Tectonic build, number-to-run check); in the app: the findings board and draft preview |
-| **6** | GPU and tensor-network simulation, real hardware |
+| **6** | **More research areas:** domain toolkits, views and learning tracks for the next projects (algorithms, simulation of physical systems, compilation, …) |
+| **7** | GPU and tensor-network simulation, real hardware |
 
 ## Open decisions
 
@@ -341,5 +403,6 @@ When a result isn't ready, it stays a finding, possibly in a short internal note
 ## Decided
 
 - **The phone is only a screen.** The model, agent, code and files run on the PC, and work survives disconnects. Until `clod serve` exists, the phone uses mosh + tmux.
+- **Scope is all of quantum computing research.** Error correction is the first focus, not the limit.
 - **The client is an installable web app served over Tailscale,** with every feature available on the phone. Tailscale also gives access to the home PC from anywhere. A native Android app is only a fallback.
 - **Research aims at papers.** Every research thread follows the path from logged runs to publication, and a person decides at each of the three gates.
