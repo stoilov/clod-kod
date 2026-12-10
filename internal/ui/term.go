@@ -3,6 +3,7 @@ package ui
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -54,6 +55,12 @@ type Term struct {
 	atBOL    bool // cursor at beginning of line
 	spinStop chan struct{}
 	spinDone chan struct{}
+	// Activity indicator state: what we wait for, when output last appeared, and whether the
+	// indicator line is on screen.
+	label      string
+	serverDown bool
+	lastOut    time.Time
+	spinShown  bool
 }
 
 // NewTerm creates a terminal UI on stdin/stdout.
@@ -86,8 +93,18 @@ func (t *Term) write(s string) {
 	if s == "" {
 		return
 	}
+	t.clearSpin()
 	io.WriteString(t.Out, s)
 	t.atBOL = strings.HasSuffix(s, "\n")
+	t.lastOut = time.Now()
+}
+
+// clearSpin removes the activity indicator line; t.mu must be held.
+func (t *Term) clearSpin() {
+	if t.spinShown {
+		io.WriteString(t.Out, "\r\x1b[2K")
+		t.spinShown = false
+	}
 }
 
 // newline ends the current line if needed.
@@ -99,7 +116,6 @@ func (t *Term) newline() {
 
 // Printf prints a line of normal output.
 func (t *Term) Printf(format string, args ...any) {
-	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.newline()
@@ -109,7 +125,6 @@ func (t *Term) Printf(format string, args ...any) {
 
 // Errorf prints an error line.
 func (t *Term) Errorf(format string, args ...any) {
-	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.newline()
@@ -118,7 +133,6 @@ func (t *Term) Errorf(format string, args ...any) {
 
 // Dimf prints a dimmed line.
 func (t *Term) Dimf(format string, args ...any) {
-	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.newline()
@@ -128,7 +142,6 @@ func (t *Term) Dimf(format string, args ...any) {
 // --- agent.UI ---
 
 func (t *Term) AssistantText(s string) {
-	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.state != stateText {
@@ -148,7 +161,6 @@ func (t *Term) AssistantText(s string) {
 }
 
 func (t *Term) Thinking(s string) {
-	t.StopSpinner()
 	if !t.ShowThinking {
 		t.mu.Lock()
 		if t.state != stateThinking {
@@ -174,7 +186,6 @@ func (t *Term) Thinking(s string) {
 }
 
 func (t *Term) EndMessage() {
-	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.newline()
@@ -182,12 +193,12 @@ func (t *Term) EndMessage() {
 }
 
 func (t *Term) ToolStart(name, summary string) {
-	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.newline()
 	summary = firstLine(summary, 120)
 	t.write("\n" + t.c(green, "● ") + t.c(bold, name) + t.c(gray, "("+summary+")") + "\n")
+	t.label = "running " + name
 }
 
 func (t *Term) ToolResult(name, result string, err error) {
@@ -210,12 +221,9 @@ func (t *Term) ToolResult(name, result string, err error) {
 		}
 	}
 	t.mu.Unlock()
-	// The model is called again after a tool result.
-	t.StartSpinner()
 }
 
 func (t *Term) Approve(req agent.ApprovalRequest) agent.Approval {
-	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	name, summary, preview := req.Tool, req.Summary, req.Preview
@@ -253,7 +261,7 @@ func (t *Term) Approve(req agent.ApprovalRequest) agent.Approval {
 		t.write(t.c(yellow, fmt.Sprintf("  Allow %s? ", name)) + t.c(bold, "[y]es") + " / " +
 			t.c(bold, "[a]lways") + " (this session) / " + t.c(bold, "[n]o") + ": ")
 		line, err := t.In.ReadString('\n')
-		t.atBOL = true
+		t.atBOL, t.lastOut = true, time.Now()
 		if err != nil && line == "" {
 			t.write("\n")
 			return agent.Deny
@@ -270,7 +278,6 @@ func (t *Term) Approve(req agent.ApprovalRequest) agent.Approval {
 }
 
 func (t *Term) Info(s string) {
-	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.newline()
@@ -281,7 +288,6 @@ func (t *Term) Stats(s agent.TurnStats) {
 	if !t.ShowStats {
 		return
 	}
-	t.StopSpinner()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.newline()
@@ -316,7 +322,9 @@ func kTokens(n int) string {
 
 // --- spinner ---
 
-// StartSpinner shows an activity indicator until the next output.
+// StartSpinner shows an activity indicator whenever nothing has been printed for a moment,
+// until StopSpinner. It runs for a whole turn, so long silences (prompt processing, a tool call
+// being generated, a slow command) always show what clod is waiting for.
 func (t *Term) StartSpinner() {
 	if !t.Color {
 		return
@@ -326,22 +334,41 @@ func (t *Term) StartSpinner() {
 	if t.spinStop != nil {
 		return
 	}
+	t.label, t.serverDown, t.lastOut = "", false, time.Now()
 	stop, done := make(chan struct{}), make(chan struct{})
 	t.spinStop, t.spinDone = stop, done
 	go func() {
 		defer close(done)
 		frames := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-		start := time.Now()
 		tick := time.NewTicker(100 * time.Millisecond)
 		defer tick.Stop()
 		for i := 0; ; i++ {
-			fmt.Fprintf(t.Out, "\r%s", t.c(magenta, fmt.Sprintf("%s working… %ds (ctrl+c to interrupt)", frames[i%len(frames)], int(time.Since(start).Seconds()))))
 			select {
 			case <-stop:
-				fmt.Fprint(t.Out, "\r\x1b[2K")
+				t.mu.Lock()
+				t.clearSpin()
+				t.mu.Unlock()
 				return
 			case <-tick.C:
 			}
+			t.mu.Lock()
+			if idle := time.Since(t.lastOut); idle > 700*time.Millisecond {
+				if !t.spinShown && !t.atBOL {
+					io.WriteString(t.Out, "\n")
+					t.atBOL = true
+				}
+				line := fmt.Sprintf("%s %s… %ds", frames[i%len(frames)], truncRunes(cmp.Or(t.label, "working"), 40), int(idle.Seconds()))
+				style := magenta
+				if t.serverDown {
+					line += " · Ollama server not responding"
+					style = yellow
+				} else if idle > 30*time.Second {
+					line += " · ctrl+c stops"
+				}
+				io.WriteString(t.Out, "\r\x1b[2K"+t.c(style, line))
+				t.spinShown = true
+			}
+			t.mu.Unlock()
 		}
 	}()
 }
@@ -356,6 +383,20 @@ func (t *Term) StopSpinner() {
 		close(stop)
 		<-done
 	}
+}
+
+// Status sets what the activity indicator says clod is waiting for.
+func (t *Term) Status(s string) {
+	t.mu.Lock()
+	t.label = s
+	t.mu.Unlock()
+}
+
+// ServerOK reports whether the Ollama server still answers during a long silence.
+func (t *Term) ServerOK(ok bool) {
+	t.mu.Lock()
+	t.serverDown = !ok
+	t.mu.Unlock()
 }
 
 func firstLine(s string, n int) string {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/stoilov/clod-kod/internal/memory"
@@ -64,6 +65,10 @@ type UI interface {
 	ToolResult(name, result string, err error)
 	Approve(req ApprovalRequest) Approval
 	Info(s string)
+	// Status says what clod is waiting for, for the activity indicator.
+	Status(s string)
+	// ServerOK reports whether the Ollama server answers while a reply is silent.
+	ServerOK(ok bool)
 	// Stats is called at the end of each user turn that reached the model.
 	Stats(s TurnStats)
 }
@@ -222,12 +227,23 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 				a.UI.Thinking(s)
 			}
 		}}
+		a.UI.Status("waiting for " + a.Model)
+		var lastChunk atomic.Int64
+		started := time.Now().UnixNano()
+		lastChunk.Store(started)
+		stopWatch := a.watchServer(ctx, &lastChunk)
 		msg, last, err := a.Client.Chat(ctx, req, func(ch ollama.ChatResponse) {
+			// Ollama sends nothing while a native tool call is generated, and hidden text
+			// (text-mode calls, small-model JSON) prints nothing; the indicator covers both.
+			if lastChunk.Swap(time.Now().UnixNano()) == started {
+				a.UI.Status(a.Model + " is writing")
+			}
 			if ch.Message.Thinking != "" {
 				a.UI.Thinking(ch.Message.Thinking)
 			}
 			filter.Write(ch.Message.Content)
 		})
+		stopWatch()
 		filter.Flush()
 		a.UI.EndMessage()
 
@@ -320,6 +336,44 @@ func (a *Agent) Run(ctx context.Context, input string) error {
 	}
 	a.UI.Info(fmt.Sprintf("Stopped after %d steps. Send a message to continue.", a.MaxSteps))
 	return nil
+}
+
+// watchServer checks that the Ollama server still answers while a reply has been silent for a
+// while, so a lost connection shows up instead of an endless wait. It returns a stop function.
+func (a *Agent) watchServer(ctx context.Context, lastChunk *atomic.Int64) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(10 * time.Second)
+		defer tick.Stop()
+		ok := true
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			if time.Since(time.Unix(0, lastChunk.Load())) < 10*time.Second {
+				continue
+			}
+			pctx, pcancel := context.WithTimeout(ctx, 5*time.Second)
+			_, err := a.Client.ListModels(pctx)
+			pcancel()
+			if ctx.Err() != nil {
+				return
+			}
+			if (err == nil) != ok {
+				ok = err == nil
+				a.UI.ServerOK(ok)
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+		a.UI.ServerOK(true)
+	}
 }
 
 func parseFeedback(errs []string) string {
