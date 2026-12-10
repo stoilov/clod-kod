@@ -125,6 +125,8 @@ func Default() *Registry {
 		&GlobTool{},
 		&GrepTool{},
 		&LsTool{},
+		&WebFetchTool{},
+		&WebSearchTool{},
 	)
 }
 
@@ -146,6 +148,8 @@ func (r *Registry) Get(name string) (Tool, bool) {
 		"edit_file": "edit", "str_replace": "edit", "replace": "edit",
 		"shell": "bash", "run": "bash", "execute": "bash", "run_command": "bash", "terminal": "bash",
 		"search": "grep", "find_files": "glob", "list_dir": "ls", "list_directory": "ls", "list_files": "ls",
+		"fetch": "web_fetch", "fetch_url": "web_fetch", "webfetch": "web_fetch", "browse": "web_fetch", "open_url": "web_fetch",
+		"websearch": "web_search", "search_web": "web_search", "internet_search": "web_search", "google": "web_search",
 	}
 	if a, ok := aliases[n]; ok {
 		t, ok := r.byKey[a]
