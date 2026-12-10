@@ -125,6 +125,8 @@ func (r *recorder) ToolStart(name, summary string) {
 func (r *recorder) ToolResult(string, string, error)             {}
 func (r *recorder) Approve(agent.ApprovalRequest) agent.Approval { return agent.AllowOnce }
 func (r *recorder) Info(string)                                  {}
+func (r *recorder) Status(string)                                {}
+func (r *recorder) ServerOK(bool)                                {}
 func (r *recorder) Stats(agent.TurnStats)                        {}
 
 // answer is all assistant text; tasks check it for facts only a tool could have found.

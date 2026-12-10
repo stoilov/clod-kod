@@ -157,6 +157,8 @@ func (u *fakeUI) EndMessage()                      {}
 func (u *fakeUI) ToolStart(n, s string)            { u.tools = append(u.tools, n+":"+s) }
 func (u *fakeUI) ToolResult(string, string, error) {}
 func (u *fakeUI) Info(s string)                    { u.infos = append(u.infos, s) }
+func (u *fakeUI) Status(string)                    {}
+func (u *fakeUI) ServerOK(bool)                    {}
 func (u *fakeUI) Stats(s TurnStats)                { u.stats = append(u.stats, s) }
 func (u *fakeUI) Approve(r ApprovalRequest) Approval {
 	u.approvals = append(u.approvals, r)
