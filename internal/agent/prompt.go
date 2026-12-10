@@ -80,6 +80,9 @@ func SystemPrompt(env *tools.Env, reg *tools.Registry, textMode, smallModel bool
 		fmt.Fprintf(&b, "- Current working directory: %s\n", env.Cwd)
 	}
 	fmt.Fprintf(&b, "- Platform: %s/%s\n", runtime.GOOS, runtime.GOARCH)
+	if note := tools.ShellNote(); note != "" {
+		fmt.Fprintf(&b, "- Shell: %s\n", note)
+	}
 	fmt.Fprintf(&b, "- Date: %s\n", time.Now().Format("2006-01-02"))
 	if branch := gitBranch(env.Cwd); branch != "" {
 		fmt.Fprintf(&b, "- Git repository: yes (branch %s)\n", branch)

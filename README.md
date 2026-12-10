@@ -25,7 +25,11 @@ Created `hello.py` and ran it: it prints **hi**.
 
 You need Go (1.22+), git, and [Ollama](https://ollama.com) with at least one model.
 
+**[docs/SETUP.md](docs/SETUP.md)** has a guide for each system (Windows, WSL, macOS, Linux, phone) and start scripts that expose the model on your network and set up the quantum computing environment.
+
 ### Linux / macOS
+
+On macOS, get Go and Ollama from their websites or with Homebrew (`brew install go ollama`).
 
 ```sh
 # 1. Get and build clod
@@ -42,23 +46,27 @@ cd ~/my-project
 ~/clod-kod/clod -m qwen2.5-coder:7b
 ```
 
-### Android (Termux)
+### Windows
 
-Install [Termux from F-Droid](https://f-droid.org/packages/com.termux/) (the Play Store version is outdated). Everything runs on the phone:
+Install [Go](https://go.dev/dl/), [Git for Windows](https://git-scm.com) (clod runs commands in its Git Bash) and [Ollama for Windows](https://ollama.com/download). Then, in PowerShell or Windows Terminal:
 
-```sh
-pkg update && pkg install golang git ollama
-git clone https://github.com/stoilov/clod-kod && cd clod-kod
-go build -o clod ./cmd/clod
+```powershell
+git clone https://github.com/stoilov/clod-kod
+cd clod-kod
+go build -o clod.exe ./cmd/clod
+ollama pull qwen2.5-coder:7b
 
-ollama serve > ~/ollama.log 2>&1 &     # logs go to a file, not the screen
-ollama pull qwen2.5-coder:1.5b         # small model (~1 GB); phones run models on the CPU
-mkdir ~/test && cd ~/test
-~/clod-kod/clod -m qwen2.5-coder:1.5b
+cd ~\my-project
+~\clod-kod\clod.exe -m qwen2.5-coder:7b
 ```
 
-For a private repository, `git clone` asks for your GitHub username and a personal access token, not your password.
-Phones are slow and small models are weak, so this setup is good for trying clod out, not for real work.
+- Run clod in **Windows Terminal or PowerShell**, not in the Git Bash window (mintty): mintty does not give programs a real console, so clod would not see your keyboard as a terminal.
+- clod uses Git Bash even if WSL is installed, so commands run on Windows, not inside Linux. The model is told to use `python` (not `python3`).
+- Conversations are saved under `%LOCALAPPDATA%\clod`.
+
+### Android phone
+
+The phone is only a screen: clod, the model and all code run on the PC. Install [Termux from F-Droid](https://f-droid.org/packages/com.termux/) (the Play Store version is outdated), then connect to a clod session on the PC with `mosh` and `tmux`. The session keeps running when the phone sleeps or loses the connection. Step-by-step instructions are in [docs/SETUP.md](docs/SETUP.md#using-the-phone-android-termux).
 
 ### Ollama logs
 

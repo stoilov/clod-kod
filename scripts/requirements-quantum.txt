@@ -1,0 +1,10 @@
+# Quantum computing stack for clod (see docs/SETUP.md).
+stim          # fast stabilizer simulation: error-correction circuits
+sinter        # parallel sweeps of Stim experiments
+pymatching    # matching decoder (repetition and surface codes)
+ldpc          # BP-OSD decoder (qLDPC codes such as bivariate bicycle codes)
+qiskit        # general quantum circuits
+qiskit-aer    # Qiskit simulators
+numpy
+scipy
+matplotlib    # plots

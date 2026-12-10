@@ -16,3 +16,8 @@ func killProcessGroup(cmd *exec.Cmd) {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 }
+
+func findBash() string {
+	p, _ := exec.LookPath("bash")
+	return p
+}
