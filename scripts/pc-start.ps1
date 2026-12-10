@@ -7,7 +7,7 @@
   2. Downloads the model if needed and loads it into memory.
   3. Opens the firewall port for your local network (needs an administrator PowerShell; skipped otherwise).
   4. Creates the quantum Python environment on first run (~\clod-quantum) and checks it.
-  5. Prints how to connect from the phone, WSL, or this PC.
+  5. Prints the model's network address and how to reach the PC from the phone.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\pc-start.ps1 -Model qwen2.5-coder:7b
@@ -102,10 +102,11 @@ $ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Loopback' } |
     ForEach-Object { $_.IPAddress }
 foreach ($ip in $ips) {
-    Write-Host "From the phone or WSL:  clod -host ${ip}:$Port -m $Model"
+    Write-Host "Model API for WSL or other machines:  http://${ip}:$Port"
 }
-Write-Host "On this PC:             clod -m $Model"
+Write-Host "From the phone: connect with mosh to a tmux session in WSL (docs/SETUP.md, 'Using the phone');"
+Write-Host "clod itself runs on this PC, never on the phone."
 if (-not $SkipQuantum) {
-    Write-Host "Before starting clod here, activate the quantum environment so the model's python is the right one:"
-    Write-Host "                        & '$Venv\Scripts\Activate.ps1'"
+    Write-Host "To run clod natively here, first activate the quantum environment:"
+    Write-Host "  & '$Venv\Scripts\Activate.ps1'; clod -m $Model"
 }

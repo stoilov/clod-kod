@@ -64,23 +64,9 @@ cd ~\my-project
 - clod uses Git Bash even if WSL is installed, so commands run on Windows, not inside Linux. The model is told to use `python` (not `python3`).
 - Conversations are saved under `%LOCALAPPDATA%\clod`.
 
-### Android (Termux)
+### Android phone
 
-Install [Termux from F-Droid](https://f-droid.org/packages/com.termux/) (the Play Store version is outdated). Everything runs on the phone:
-
-```sh
-pkg update && pkg install golang git ollama
-git clone https://github.com/stoilov/clod-kod && cd clod-kod
-go build -o clod ./cmd/clod
-
-ollama serve > ~/ollama.log 2>&1 &     # logs go to a file, not the screen
-ollama pull qwen2.5-coder:1.5b         # small model (~1 GB); phones run models on the CPU
-mkdir ~/test && cd ~/test
-~/clod-kod/clod -m qwen2.5-coder:1.5b
-```
-
-For a private repository, `git clone` asks for your GitHub username and a personal access token, not your password.
-Phones are slow and small models are weak, so this setup is good for trying clod out, not for real work.
+The phone is only a screen: clod, the model and all code run on the PC. Install [Termux from F-Droid](https://f-droid.org/packages/com.termux/) (the Play Store version is outdated), then connect to a clod session on the PC with `mosh` and `tmux`. The session keeps running when the phone sleeps or loses the connection. Step-by-step instructions are in [docs/SETUP.md](docs/SETUP.md#using-the-phone-android-termux).
 
 ### Ollama logs
 

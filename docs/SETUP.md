@@ -1,19 +1,22 @@
 # Setting up clod on each system
 
-clod has three parts. They can share one machine or be spread across several:
+## Where things run
 
-| Part | What it is | Where it belongs |
-|---|---|---|
-| **Model server** | Ollama with the AI model | The machine with the GPU: your Windows PC |
-| **Quantum environment** | Python with Stim, PyMatching, ldpc, Qiskit… | The machine where clod runs |
-| **clod** | The assistant you type to | PC, WSL, Mac, Linux or phone |
+**The phone is only a screen.** Everything else runs on the PC, the way the Claude app on your phone shows work that runs on Anthropic's servers:
 
-**Important:** clod's tools (running Python, editing files) work on the machine clod itself runs on. To run quantum simulations, run clod on the PC (natively or in WSL). From the phone you have two options:
+| Part | Where |
+|---|---|
+| **The model** (Ollama) | PC, on the GPU |
+| **The agent** (clod: decides the next step, calls tools) | PC |
+| **Code, files, simulations** (Python, Stim, …) | PC |
+| **Your screen and keyboard** | Phone (Termux), or the PC itself |
 
-- **SSH into the PC** and run clod there. This uses the PC's files, Python and model, and works today; see "Using the phone" below.
-- **Run clod on the phone** and use only the PC's model. That's fine for chatting and light coding, but simulations would run on the phone.
+clod's tools always act on the machine clod runs on, which is why clod runs on the PC. From the phone you attach to a clod session that lives on the PC:
 
-A web interface the phone can open (`clod serve`) is planned; see [PLAN.md](PLAN.md).
+- **Now:** `mosh` + `tmux`. The session keeps running when the phone sleeps or the connection drops, and you re-attach exactly where you were. See "Using the phone" below.
+- **Later:** `clod serve`, a web interface in the phone's browser with notifications (planned; see [PLAN.md](PLAN.md)).
+
+For a PC that's always on, follow "Windows PC with WSL" and "Keeping the PC available 24/7". tmux and mosh need Linux, which WSL provides; Ollama stays on Windows with the GPU.
 
 The start scripts do the setup work for you:
 
@@ -54,7 +57,7 @@ The script will:
 - restart Ollama in the background (log in `%TEMP%\ollama.log`) and load the model into memory;
 - open port 11434 for **private** networks. This needs an **administrator** PowerShell once; without one, the script tells you what to do;
 - create `~\clod-quantum` (first run only), install [`requirements-quantum.txt`](../scripts/requirements-quantum.txt), and run the check: a repetition-code experiment whose table shows error correction at work;
-- print the commands to connect from the phone and from WSL.
+- print the model's network address (for WSL or other machines) and how to reach the PC from the phone.
 
 The restart replaces the Ollama tray app with a background server, so the tray icon disappears. That's expected; after a reboot the tray app starts again, already exposed.
 
@@ -122,33 +125,74 @@ If Ollama runs as a systemd service, the script uses it. To expose it on the net
 
 ## Using the phone (Android, Termux)
 
-**Option 1: SSH into the PC (recommended for quantum work)**
+The phone runs only `mosh`, a robust version of SSH, which shows a `tmux` session running on the PC. clod, the model and all code stay on the PC.
 
-Everything runs on the PC; the phone is only a screen and keyboard.
+**1. In WSL on the PC (once):** install an SSH server, mosh and tmux, and start the SSH server automatically.
 
-1. **On Windows:**
-   - Go to Settings → System → Optional features → add **OpenSSH Server**.
-   - In an administrator PowerShell, run `Start-Service sshd; Set-Service sshd -StartupType Automatic`.
-   - For WSL, you can instead run an SSH server inside WSL.
-2. **On the phone:** run `pkg install openssh`, then `ssh <your-windows-user>@192.168.0.3`, then start clod as on the PC.
-
-**Option 2: clod on the phone, model on the PC**
-
-Good for chatting and light coding; simulations would run on the phone.
-
-```sh
-pkg install golang git
-git clone https://github.com/stoilov/clod-kod && cd clod-kod && go build -o ~/bin/clod ./cmd/clod
-clod -host 192.168.0.3:11434 -m "hf.co/bartowski/Qwen3.8-27B-GGUF:IQ3_M"
+```bash
+sudo apt install -y openssh-server mosh tmux
+# Port 2222, so it does not clash with a Windows SSH server on port 22
+sudo sed -i 's/^#\?Port .*/Port 2222/' /etc/ssh/sshd_config
+# Start SSH as a normal service (Ubuntu's default socket activation ignores the port setting)
+sudo systemctl disable --now ssh.socket 2>/dev/null; sudo systemctl enable --now ssh
 ```
 
-`pc-start.ps1` prints the exact `-host` address at the end.
+- This needs systemd in WSL. Ubuntu enables it by default; otherwise add `[boot]` / `systemd=true` to `/etc/wsl.conf` and run `wsl --shutdown`.
+- With mirrored networking, WSL listens on the PC's own address.
+- Windows also has a separate firewall for WSL. To let the phone in, run this once in an **administrator** PowerShell (from Microsoft's WSL networking docs):
+
+```powershell
+New-NetFirewallHyperVRule -Name clod-ssh -DisplayName "clod SSH (WSL)" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 2222
+New-NetFirewallHyperVRule -Name clod-mosh -DisplayName "clod mosh (WSL)" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 60000-61000
+```
+
+**2. On the phone (once):**
+
+```sh
+pkg install mosh openssh
+ssh-keygen -t ed25519                     # press Enter for the defaults
+ssh-copy-id -p 2222 <wsl-user>@192.168.0.3   # log in with keys instead of a password
+```
+
+**3. Every time:**
+
+```sh
+mosh --ssh="ssh -p 2222" <wsl-user>@192.168.0.3 -- tmux new -A -s clod
+```
+
+This opens the `clod` tmux session on the PC, creating it the first time. Start clod in it, as on the PC:
+
+```bash
+source ~/clod-quantum/bin/activate && cd ~/research && clod -m "<model>"
+```
+
+To leave, close Termux or press Ctrl+B then D. clod keeps working, and the same command brings you back to where it was. While you're away, a task waits at any permission prompt until you return.
+
+## Keeping the PC available 24/7
+
+- **No sleep:** Settings → System → Power → Screen and sleep → **when plugged in, put my device to sleep after: Never**. The screen may still turn off.
+- **No surprise restarts:** Settings → Windows Update → Advanced options → **Active hours**. Set them to cover the times you work.
+- **Ollama after a reboot:** the Ollama app starts when you sign in, already exposed to the network (`pc-start.ps1` saved `OLLAMA_HOST`).
+- **WSL must stay running.** WSL can shut its Linux machine down when no Windows terminal is attached, which would end the tmux session and SSH server. Keep it alive with a task that starts at sign-in. In PowerShell (not as administrator):
+
+  ```powershell
+  $action  = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "--exec sleep infinity"
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+  Register-ScheduledTask -TaskName "clod keep WSL running" -Action $action -Trigger $trigger `
+      -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries)
+  Start-ScheduledTask -TaskName "clod keep WSL running"
+  ```
+
+  **Check that it works:** close every terminal window on the PC, wait two minutes, then connect from the phone.
+- **After a reboot, nothing starts until someone signs in.** If the PC sits at home, turning on automatic sign-in for your account is the simplest fix; the screen can lock afterwards. Otherwise, sign in once after updates.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| The phone can't connect | Check that `pc-start.ps1` printed your IP; the firewall port is open (run the script once as administrator); your Wi-Fi is a **Private** network in Windows settings; and the phone is on the same Wi-Fi |
+| The phone can't connect | Check that the phone is on the same Wi-Fi; your Wi-Fi is a **Private** network in Windows settings; the WSL firewall rules above exist; and `ssh -p 2222 <wsl-user>@<PC IP>` works from the phone |
+| mosh says "Nothing received from server" | The UDP rule for ports 60000–61000 is missing; plain `ssh -p 2222` still works meanwhile |
+| The phone session is gone after some time | WSL was shut down. Set up the keep-running task above, then check it |
 | "running scripts is disabled on this system" | Start it as shown: `powershell -ExecutionPolicy Bypass -File scripts\pc-start.ps1` |
 | `bash not found: install Git for Windows` | Install Git for Windows; clod needs its Git Bash |
 | The model is slow or Ollama runs out of memory | The model plus its context must fit in the GPU's 16 GB. Use a smaller quantization, or a smaller context with `clod -ctx 8192` |
@@ -158,5 +202,6 @@ clod -host 192.168.0.3:11434 -m "hf.co/bartowski/Qwen3.8-27B-GGUF:IQ3_M"
 ## Security
 
 - Exposing Ollama lets **anyone on your network** use your models; it has no password.
+- SSH gives full access to your WSL user: use key login (`ssh-copy-id` above) and a strong password.
 - Keep it to your home network: the firewall rule is for private networks only. Never forward port 11434 on your router.
 - To use the PC from outside your home, use a VPN such as Tailscale instead.

@@ -68,10 +68,11 @@ fi
 step "Connect"
 if [ -z "${OLLAMA_URL:-}" ]; then
     ips=$( (hostname -I 2>/dev/null || ipconfig getifaddr en0 2>/dev/null || true) | tr ' ' '\n' | grep -E '^[0-9]+\.' | grep -v '^127\.' || true)
-    for ip in $ips; do echo "From another device:  clod -host $ip:$PORT -m $MODEL"; done
+    for ip in $ips; do echo "Model API for other machines: http://$ip:$PORT"; done
 fi
-echo "On this machine:      clod -host $API -m $MODEL"
-if [ -z "${SKIP_QUANTUM:-}" ]; then
-    echo "Before starting clod here, activate the quantum environment so the model's python is the right one:"
-    echo "                      source $VENV/bin/activate"
-fi
+act=""
+[ -z "${SKIP_QUANTUM:-}" ] && act="source $VENV/bin/activate && "
+echo "Start clod here (best inside tmux, so it survives disconnects):"
+echo "  tmux new -A -s clod"
+echo "  ${act}clod -host $API -m $MODEL"
+echo "From the phone: mosh into this machine and attach the same tmux session (docs/SETUP.md, 'Using the phone')."
