@@ -25,6 +25,8 @@ Created `hello.py` and ran it: it prints **hi**.
 
 You need Go (1.22+), git, and [Ollama](https://ollama.com) with at least one model.
 
+**[docs/SETUP.md](docs/SETUP.md)** has a guide for each system (Windows, WSL, macOS, Linux, phone) and start scripts that expose the model on your network and set up the quantum computing environment.
+
 ### Linux / macOS
 
 On macOS, get Go and Ollama from their websites or with Homebrew (`brew install go ollama`).
