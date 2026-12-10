@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -44,9 +45,13 @@ type Store struct {
 	Dir string
 }
 
-// DataDir returns clod's data folder: $XDG_DATA_HOME/clod or ~/.local/share/clod.
+// DataDir returns clod's data folder: $XDG_DATA_HOME/clod or ~/.local/share/clod, and
+// %LOCALAPPDATA%\clod on Windows.
 func DataDir() string {
 	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" && runtime.GOOS == "windows" {
+		base = os.Getenv("LOCALAPPDATA")
+	}
 	if base == "" {
 		home, _ := os.UserHomeDir()
 		base = filepath.Join(home, ".local", "share")
@@ -62,7 +67,11 @@ func DefaultDir() string {
 // ProjectKey names a project folder in clod's data folder, e.g. "clod-kod-1a2b3c4d".
 func ProjectKey(project string) string {
 	sum := sha256.Sum256([]byte(project))
-	return filepath.Base(project) + "-" + hex.EncodeToString(sum[:4])
+	name := filepath.Base(project)
+	if name == "." || name == string(filepath.Separator) || strings.HasSuffix(name, ":") {
+		name = "root" // a drive or filesystem root has no usable base name
+	}
+	return name + "-" + hex.EncodeToString(sum[:4])
 }
 
 func (st *Store) projectDir(project string) string {

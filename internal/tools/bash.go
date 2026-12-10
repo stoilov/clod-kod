@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -43,11 +44,22 @@ func (BashTool) Summary(_ *Env, raw json.RawMessage) string {
 	return a.Command
 }
 
-func shell() (string, []string) {
-	if p, err := exec.LookPath("bash"); err == nil {
-		return p, []string{"-c"}
+func shell() (string, []string, error) {
+	if p := findBash(); p != "" {
+		return p, []string{"-c"}, nil
 	}
-	return "/bin/sh", []string{"-c"}
+	if runtime.GOOS == "windows" {
+		return "", nil, fmt.Errorf("bash not found: install Git for Windows (https://git-scm.com), which includes Git Bash")
+	}
+	return "/bin/sh", []string{"-c"}, nil
+}
+
+// ShellNote describes the shell for the system prompt, or "" when it is plain bash.
+func ShellNote() string {
+	if runtime.GOOS != "windows" {
+		return ""
+	}
+	return "Git Bash on Windows: use bash syntax, `python` (not `python3`), and paths like C:/Users/name or /c/Users/name"
 }
 
 func (BashTool) Run(ctx context.Context, env *Env, raw json.RawMessage) (string, error) {
@@ -66,8 +78,12 @@ func (BashTool) Run(ctx context.Context, env *Env, raw json.RawMessage) (string,
 	defer cancel()
 
 	// Report the final directory so `cd` persists, while preserving the exit code.
-	script := a.Command + "\n__clod_ec=$?; printf '\\n" + cwdMarker + "%s' \"$PWD\"; exit $__clod_ec"
-	sh, shArgs := shell()
+	// `pwd -W` gives a Windows path (C:/...) in Git Bash; elsewhere it fails and `pwd` runs.
+	script := a.Command + "\n__clod_ec=$?; printf '\\n" + cwdMarker + "%s' \"$(pwd -W 2>/dev/null || pwd)\"; exit $__clod_ec"
+	sh, shArgs, err := shell()
+	if err != nil {
+		return "", err
+	}
 	cmd := exec.Command(sh, append(shArgs, script)...)
 	cmd.Dir = env.Cwd
 	cmd.Env = append(os.Environ(), "CLOD=1", "PWD="+env.Cwd, "GIT_PAGER=cat", "PAGER=cat", "GIT_TERMINAL_PROMPT=0")

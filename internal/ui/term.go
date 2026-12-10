@@ -68,7 +68,7 @@ func NewTerm() *Term {
 	t := &Term{
 		In:           bufio.NewReader(os.Stdin),
 		Out:          os.Stdout,
-		Color:        isTerminal(os.Stdout) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb",
+		Color:        isTerminal(os.Stdout) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" && enableVT(os.Stdout),
 		Interactive:  isTerminal(os.Stdin),
 		ShowThinking: true,
 		ShowStats:    true,

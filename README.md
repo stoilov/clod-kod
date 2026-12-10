@@ -27,6 +27,8 @@ You need Go (1.22+), git, and [Ollama](https://ollama.com) with at least one mod
 
 ### Linux / macOS
 
+On macOS, get Go and Ollama from their websites or with Homebrew (`brew install go ollama`).
+
 ```sh
 # 1. Get and build clod
 git clone https://github.com/stoilov/clod-kod
@@ -41,6 +43,24 @@ ollama pull qwen2.5-coder:7b         # any model works; this one is a good start
 cd ~/my-project
 ~/clod-kod/clod -m qwen2.5-coder:7b
 ```
+
+### Windows
+
+Install [Go](https://go.dev/dl/), [Git for Windows](https://git-scm.com) (clod runs commands in its Git Bash) and [Ollama for Windows](https://ollama.com/download). Then, in PowerShell or Windows Terminal:
+
+```powershell
+git clone https://github.com/stoilov/clod-kod
+cd clod-kod
+go build -o clod.exe ./cmd/clod
+ollama pull qwen2.5-coder:7b
+
+cd ~\my-project
+~\clod-kod\clod.exe -m qwen2.5-coder:7b
+```
+
+- Run clod in **Windows Terminal or PowerShell**, not in the Git Bash window (mintty): mintty does not give programs a real console, so clod would not see your keyboard as a terminal.
+- clod uses Git Bash even if WSL is installed, so commands run on Windows, not inside Linux. The model is told to use `python` (not `python3`).
+- Conversations are saved under `%LOCALAPPDATA%\clod`.
 
 ### Android (Termux)
 
