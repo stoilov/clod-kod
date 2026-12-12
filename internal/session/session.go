@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/ollama"
+	"github.com/stoilov/qubike/internal/ollama"
 )
 
 // Session is a saved conversation.
@@ -45,8 +45,8 @@ type Store struct {
 	Dir string
 }
 
-// DataDir returns clod's data folder: $XDG_DATA_HOME/clod or ~/.local/share/clod, and
-// %LOCALAPPDATA%\clod on Windows.
+// DataDir returns qubike's data folder: $XDG_DATA_HOME/qubike or ~/.local/share/qubike, and
+// %LOCALAPPDATA%\qubike on Windows.
 func DataDir() string {
 	base := os.Getenv("XDG_DATA_HOME")
 	if base == "" && runtime.GOOS == "windows" {
@@ -56,7 +56,7 @@ func DataDir() string {
 		home, _ := os.UserHomeDir()
 		base = filepath.Join(home, ".local", "share")
 	}
-	return filepath.Join(base, "clod")
+	return filepath.Join(base, "qubike")
 }
 
 // DefaultDir returns the folder where sessions are stored.
@@ -64,7 +64,7 @@ func DefaultDir() string {
 	return filepath.Join(DataDir(), "sessions")
 }
 
-// ProjectKey names a project folder in clod's data folder, e.g. "clod-kod-1a2b3c4d".
+// ProjectKey names a project folder in qubike's data folder, e.g. "qubike-1a2b3c4d".
 func ProjectKey(project string) string {
 	sum := sha256.Sum256([]byte(project))
 	name := filepath.Base(project)

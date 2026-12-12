@@ -1,4 +1,4 @@
-# Quantum computing stack for clod (see docs/SETUP.md).
+# Quantum computing stack for qubike (see docs/SETUP.md).
 stim          # fast stabilizer simulation: error-correction circuits
 sinter        # parallel sweeps of Stim experiments
 pymatching    # matching decoder (repetition and surface codes)

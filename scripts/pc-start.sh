@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Start the clod machine on macOS, Linux or WSL: Ollama with a model, open to other devices,
+# Start the qubike machine on macOS, Linux or WSL: Ollama with a model, open to other devices,
 # and the quantum Python environment. See docs/SETUP.md.
 #
 #   scripts/pc-start.sh [model]            e.g. scripts/pc-start.sh qwen2.5-coder:7b
 #
-# Settings (environment variables): PORT (11434), VENV (~/clod-quantum), KEEP_ALIVE (30m),
+# Settings (environment variables): PORT (11434), VENV (~/qubike-lab), KEEP_ALIVE (30m),
 # SKIP_QUANTUM=1 to skip the Python part, OLLAMA_URL to use an Ollama that runs elsewhere
 # (e.g. on Windows when this runs in WSL).
 set -euo pipefail
 
 MODEL="${1:-qwen2.5-coder:7b}"
 PORT="${PORT:-11434}"
-VENV="${VENV:-$HOME/clod-quantum}"
+VENV="${VENV:-$HOME/qubike-lab}"
 KEEP_ALIVE="${KEEP_ALIVE:-30m}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 API="${OLLAMA_URL:-http://127.0.0.1:$PORT}"
@@ -72,7 +72,7 @@ if [ -z "${OLLAMA_URL:-}" ]; then
 fi
 act=""
 [ -z "${SKIP_QUANTUM:-}" ] && act="source $VENV/bin/activate && "
-echo "Start clod here (best inside tmux, so it survives disconnects):"
-echo "  tmux new -A -s clod"
-echo "  ${act}clod -host $API -m $MODEL"
+echo "Start qubike here (best inside tmux, so it survives disconnects):"
+echo "  tmux new -A -s qubike"
+echo "  ${act}qubike -host $API -m $MODEL"
 echo "From the phone: mosh into this machine and attach the same tmux session (docs/SETUP.md, 'Using the phone')."

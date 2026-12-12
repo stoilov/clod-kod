@@ -5,13 +5,13 @@
 
 .DESCRIPTION
   1. Installs, only if missing (with winget): Ollama, Git for Windows, Go, Python, Tailscale.
-  2. Builds clod from this repository (for Windows, and for WSL) and puts `clod` on your PATH.
+  2. Builds qubike from this repository (for Windows, and for WSL) and puts `qubike` on your PATH.
   3. Starts Ollama open to your network, downloads the model if needed and loads it.
   4. Firewall: opens the Ollama port for private networks and for your Tailscale devices.
   5. Tailscale: signs this PC in to your private network (a browser sign-in the first time).
-  6. Creates the quantum Python environment (~\clod-quantum) and checks it.
+  6. Creates the quantum Python environment (~\qubike-lab) and checks it.
   7. WSL (skip with -SkipWSL): uses your existing distribution or installs Ubuntu, then adds tmux,
-     mosh, an SSH server on port 2222, clod and the quantum environment, and keeps WSL running.
+     mosh, an SSH server on port 2222, qubike and the quantum environment, and keeps WSL running.
   8. A sign-in task, so Ollama and the model start again after a reboot.
   9. Prints how to connect from this PC and from the phone.
 
@@ -27,7 +27,7 @@
 param(
     [string]$Model = "",
     [string]$Distro = "",                 # WSL distribution; default: your default distribution
-    [string]$Venv = "$HOME\clod-quantum",
+    [string]$Venv = "$HOME\qubike-lab",
     [int]$Port = 11434,
     [string]$KeepAlive = "",              # how long the model stays loaded after the last request
     [switch]$SkipWSL,
@@ -41,7 +41,7 @@ param(
 # into terminating errors under "Stop", so errors are checked explicitly instead.
 $ErrorActionPreference = "Continue"
 $repo = Split-Path -Parent $PSScriptRoot
-$stateDir = Join-Path $env:LOCALAPPDATA "clod"
+$stateDir = Join-Path $env:LOCALAPPDATA "qubike"
 $binDir = Join-Path $stateDir "bin"
 $coreDir = Join-Path $binDir "core"
 $settingsFile = Join-Path $stateDir "pc-settings.json"
@@ -77,25 +77,25 @@ if ($AdminTasks) {
     foreach ($task in $AdminTasks.Split(",")) {
         switch ($task) {
             "firewall-ollama" {
-                $name = "Ollama $Port (clod)"
+                $name = "Ollama $Port (qubike)"
                 if (-not (Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)) {
                     # Private networks (home Wi-Fi) only, never public ones.
                     New-NetFirewallRule -DisplayName $name -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow -Profile Private | Out-Null
                     Write-Host "Opened TCP port $Port for private networks."
                 }
-                $name = "Ollama $Port over Tailscale (clod)"
+                $name = "Ollama $Port over Tailscale (qubike)"
                 if (-not (Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)) {
                     New-NetFirewallRule -DisplayName $name -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow -Profile Any -RemoteAddress $tailnetRange | Out-Null
                     Write-Host "Opened TCP port $Port for your Tailscale devices."
                 }
             }
             "firewall-wsl" {
-                if (-not (Get-NetFirewallHyperVRule -Name "clod-ssh" -ErrorAction SilentlyContinue)) {
-                    New-NetFirewallHyperVRule -Name "clod-ssh" -DisplayName "clod SSH (WSL)" -Direction Inbound -VMCreatorId $wslFirewallCreator -Protocol TCP -LocalPorts "2222" | Out-Null
+                if (-not (Get-NetFirewallHyperVRule -Name "qubike-ssh" -ErrorAction SilentlyContinue)) {
+                    New-NetFirewallHyperVRule -Name "qubike-ssh" -DisplayName "qubike SSH (WSL)" -Direction Inbound -VMCreatorId $wslFirewallCreator -Protocol TCP -LocalPorts "2222" | Out-Null
                     Write-Host "Allowed SSH (TCP 2222) into WSL."
                 }
-                if (-not (Get-NetFirewallHyperVRule -Name "clod-mosh" -ErrorAction SilentlyContinue)) {
-                    New-NetFirewallHyperVRule -Name "clod-mosh" -DisplayName "clod mosh (WSL)" -Direction Inbound -VMCreatorId $wslFirewallCreator -Protocol UDP -LocalPorts "60000-61000" | Out-Null
+                if (-not (Get-NetFirewallHyperVRule -Name "qubike-mosh" -ErrorAction SilentlyContinue)) {
+                    New-NetFirewallHyperVRule -Name "qubike-mosh" -DisplayName "qubike mosh (WSL)" -Direction Inbound -VMCreatorId $wslFirewallCreator -Protocol UDP -LocalPorts "60000-61000" | Out-Null
                     Write-Host "Allowed mosh (UDP 60000-61000) into WSL."
                 }
             }
@@ -178,9 +178,9 @@ if (-not $AtLogon) {
     $ok = Ensure "Ollama" "Ollama.Ollama" "https://ollama.com/download" {
         [bool](Get-Command ollama -ErrorAction SilentlyContinue) }
     if (-not $ok) { Fail "Ollama is required." }
-    $null = Ensure "Git for Windows (clod's bash)" "Git.Git" "https://git-scm.com/download/win" {
+    $null = Ensure "Git for Windows (qubike's bash)" "Git.Git" "https://git-scm.com/download/win" {
         [bool](Get-Command git -ErrorAction SilentlyContinue) }
-    $haveGo = Ensure "Go (builds clod)" "GoLang.Go" "https://go.dev/dl/" {
+    $haveGo = Ensure "Go (builds qubike)" "GoLang.Go" "https://go.dev/dl/" {
         [bool](Get-Command go -ErrorAction SilentlyContinue) }
     if (-not $SkipQuantum) {
         $null = Ensure "Python" "Python.Python.3.12" "https://www.python.org/downloads/" {
@@ -192,44 +192,44 @@ if (-not $AtLogon) {
     }
 
     # ==========================================================================================
-    # 2. clod
+    # 2. qubike
     # ==========================================================================================
-    Step "clod"
+    Step "qubike"
     if ($haveGo) {
         Push-Location $repo
         $env:CGO_ENABLED = "0"
-        & go build -o (Join-Path $coreDir "clod.exe") ./cmd/clod
+        & go build -o (Join-Path $coreDir "qubike.exe") ./cmd/qubike
         $winOk = ($LASTEXITCODE -eq 0)
         $env:GOOS = "linux"
         $env:GOARCH = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
-        & go build -o (Join-Path $coreDir "clod-linux") ./cmd/clod
+        & go build -o (Join-Path $coreDir "qubike-linux") ./cmd/qubike
         $linuxOk = ($LASTEXITCODE -eq 0)
         Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED -ErrorAction SilentlyContinue
         Pop-Location
-        if (-not $winOk -or -not $linuxOk) { Fail "Building clod failed; see the messages above." }
-        Info "built clod for Windows and for WSL"
-    } elseif (Test-Path (Join-Path $coreDir "clod.exe")) {
-        Warn "Go is missing, so clod was not rebuilt; using the existing build."
+        if (-not $winOk -or -not $linuxOk) { Fail "Building qubike failed; see the messages above." }
+        Info "built qubike for Windows and for WSL"
+    } elseif (Test-Path (Join-Path $coreDir "qubike.exe")) {
+        Warn "Go is missing, so qubike was not rebuilt; using the existing build."
     } else {
-        Fail "Go is needed to build clod. Install it from https://go.dev/dl/ and run this script again."
+        Fail "Go is needed to build qubike. Install it from https://go.dev/dl/ and run this script again."
     }
-    # `clod` starts clod with the quantum Python environment active.
-    $cmd = "@echo off`r`nset `"VIRTUAL_ENV=$Venv`"`r`nset `"PATH=$Venv\Scripts;%PATH%`"`r`n`"%~dp0core\clod.exe`" %*`r`n"
-    WriteUtf8 (Join-Path $binDir "clod.cmd") $cmd
+    # `qubike` starts qubike with the quantum Python environment active.
+    $cmd = "@echo off`r`nset `"VIRTUAL_ENV=$Venv`"`r`nset `"PATH=$Venv\Scripts;%PATH%`"`r`n`"%~dp0core\qubike.exe`" %*`r`n"
+    WriteUtf8 (Join-Path $binDir "qubike.cmd") $cmd
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
     if (($userPath -split ";") -notcontains $binDir) {
         [Environment]::SetEnvironmentVariable("Path", ($userPath.TrimEnd(";") + ";" + $binDir), "User")
         Info "added $binDir to your PATH (new terminals see it)"
     }
     RefreshPath
-    # The default model for clod, unless you have already chosen one in clod.
-    $cfgPath = Join-Path $env:APPDATA "clod\config.json"
+    # The default model for qubike, unless you have already chosen one in qubike.
+    $cfgPath = Join-Path $env:APPDATA "qubike\config.json"
     $cfg = if (Test-Path $cfgPath) { Get-Content $cfgPath -Raw | ConvertFrom-Json } else { New-Object psobject }
     if (-not $cfg.model) {
         $cfg | Add-Member -NotePropertyName model -NotePropertyValue $Model -Force
         New-Item -ItemType Directory -Force -Path (Split-Path $cfgPath) | Out-Null
         WriteUtf8 $cfgPath ($cfg | ConvertTo-Json)
-        Info "clod's default model: $Model"
+        Info "qubike's default model: $Model"
     }
 }
 
@@ -277,8 +277,8 @@ if ($AtLogon) { exit 0 }   # the sign-in task stops here; Tailscale and WSL star
 # =============================================================================================
 # 4. Firewall for Ollama (administrator; collected and run together later)
 # =============================================================================================
-if (-not (Get-NetFirewallRule -DisplayName "Ollama $Port (clod)" -ErrorAction SilentlyContinue) -or
-    -not (Get-NetFirewallRule -DisplayName "Ollama $Port over Tailscale (clod)" -ErrorAction SilentlyContinue)) {
+if (-not (Get-NetFirewallRule -DisplayName "Ollama $Port (qubike)" -ErrorAction SilentlyContinue) -or
+    -not (Get-NetFirewallRule -DisplayName "Ollama $Port over Tailscale (qubike)" -ErrorAction SilentlyContinue)) {
     $adminNeeded.Add("firewall-ollama")
 }
 
@@ -430,7 +430,7 @@ if (-not $SkipWSL) {
                 WriteUtf8 $setupCopy ((Get-Content (Join-Path $repo "scripts\wsl-setup.sh") -Raw) -replace "`r`n", "`n")
                 $wslSetup = ToWslPath $setupCopy
                 $wslRepo = ToWslPath $repo
-                $wslBin = ToWslPath (Join-Path $coreDir "clod-linux")
+                $wslBin = ToWslPath (Join-Path $coreDir "qubike-linux")
 
                 Info "system part: packages, SSH server on port 2222 (as root)..."
                 & wsl.exe -d $Distro -u root --exec bash $wslSetup root
@@ -443,18 +443,18 @@ if (-not $SkipWSL) {
                 } elseif ($build -ge 22621) {
                     $haveRules = $false
                     try {
-                        $haveRules = [bool](Get-NetFirewallHyperVRule -Name "clod-ssh" -ErrorAction Stop) -and
-                                     [bool](Get-NetFirewallHyperVRule -Name "clod-mosh" -ErrorAction Stop)
+                        $haveRules = [bool](Get-NetFirewallHyperVRule -Name "qubike-ssh" -ErrorAction Stop) -and
+                                     [bool](Get-NetFirewallHyperVRule -Name "qubike-mosh" -ErrorAction Stop)
                     } catch { }
                     if (-not $haveRules) { $adminNeeded.Add("firewall-wsl") }
                 }
 
-                Info "your part: clod, quantum environment, shell and tmux settings..."
+                Info "your part: qubike, quantum environment, shell and tmux settings..."
                 & wsl.exe -d $Distro --exec bash $wslSetup user $wslRepo $wslBin
                 if ($LASTEXITCODE -ne 0) { Warn "The WSL user part failed (exit code $LASTEXITCODE); see the messages above." }
 
                 # --- Keep WSL running after every window closes ------------------------------
-                $keepName = "clod keep WSL running"
+                $keepName = "qubike keep WSL running"
                 $keepAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -Command wsl.exe -d '$Distro' --exec sleep infinity"
                 $keepTrigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
                 $keepSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -472,7 +472,7 @@ if (-not $SkipWSL) {
 if ($adminNeeded.Count -gt 0) { Step "Administrator steps"; RunAdminTasks }
 
 Step "Start at sign-in"
-$startName = "clod start"
+$startName = "qubike start"
 $startAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" -AtLogon"
 $startTrigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $startSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -490,15 +490,15 @@ Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
 if ($tsIp) { $addresses += ,@($tsIp, "anywhere, through Tailscale") }
 
 Info "On this PC (open a new terminal first, so it sees the updated PATH):"
-Info "  cd <your project folder>; clod"
+Info "  cd <your project folder>; qubike"
 if ($wslUser -and $wslUser -ne "root") {
     Info "In WSL, in a session that survives disconnects:"
-    Info "  wsl -d $Distro     then:  tmux new -A -s clod     then:  clod"
+    Info "  wsl -d $Distro     then:  tmux new -A -s qubike     then:  qubike"
     Info ""
     Info "From the phone (Termux), once:  pkg install mosh openssh; ssh-keygen -t ed25519"
     foreach ($a in $addresses) { Info "  ssh-copy-id -p 2222 $wslUser@$($a[0])      ($($a[1]); asks for your WSL password)" }
     Info "Every time:"
-    foreach ($a in $addresses) { Info "  mosh --ssh=`"ssh -p 2222`" $wslUser@$($a[0]) -- tmux new -A -s clod      ($($a[1]))" }
+    foreach ($a in $addresses) { Info "  mosh --ssh=`"ssh -p 2222`" $wslUser@$($a[0]) -- tmux new -A -s qubike      ($($a[1]))" }
     Info ""
 }
 foreach ($a in $addresses) { Info "Model API for other machines: http://$($a[0]):$Port   ($($a[1]))" }

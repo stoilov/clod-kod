@@ -1,7 +1,7 @@
 // Package memory keeps per-project notes (MEMORY.md) that are loaded into every session.
 //
 // Unlike AGENTS.md, which lives in the repository and is shared, MEMORY.md is personal: it is
-// stored in clod's data folder, never in the project, and holds things learned while working
+// stored in qubike's data folder, never in the project, and holds things learned while working
 // (commands that work, conventions, the user's preferences and corrections).
 package memory
 

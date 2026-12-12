@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/ollama"
+	"github.com/stoilov/qubike/internal/ollama"
 )
 
 func conv(userMsgs ...string) []ollama.Message {

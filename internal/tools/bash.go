@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const cwdMarker = "__CLOD_CWD__"
+const cwdMarker = "__QUBIKE_CWD__"
 
 // BashTool runs shell commands. The working directory persists between calls.
 type BashTool struct{}
@@ -79,14 +79,14 @@ func (BashTool) Run(ctx context.Context, env *Env, raw json.RawMessage) (string,
 
 	// Report the final directory so `cd` persists, while preserving the exit code.
 	// `pwd -W` gives a Windows path (C:/...) in Git Bash; elsewhere it fails and `pwd` runs.
-	script := a.Command + "\n__clod_ec=$?; printf '\\n" + cwdMarker + "%s' \"$(pwd -W 2>/dev/null || pwd)\"; exit $__clod_ec"
+	script := a.Command + "\n__qubike_ec=$?; printf '\\n" + cwdMarker + "%s' \"$(pwd -W 2>/dev/null || pwd)\"; exit $__qubike_ec"
 	sh, shArgs, err := shell()
 	if err != nil {
 		return "", err
 	}
 	cmd := exec.Command(sh, append(shArgs, script)...)
 	cmd.Dir = env.Cwd
-	cmd.Env = append(os.Environ(), "CLOD=1", "PWD="+env.Cwd, "GIT_PAGER=cat", "PAGER=cat", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(os.Environ(), "QUBIKE=1", "PWD="+env.Cwd, "GIT_PAGER=cat", "PAGER=cat", "GIT_TERMINAL_PROMPT=0")
 	cmd.Stdin = nil
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
@@ -150,7 +150,7 @@ func updateCwd(env *Env, dir string) string {
 	}
 	dir = filepath.Clean(dir)
 	if !env.InRoot(dir) {
-		return fmt.Sprintf("[clod: the working directory stays %s; changing directory outside the project folder (%s) does not persist. To work there, use `cd dir && command` in a single call.]", env.Cwd, env.Root)
+		return fmt.Sprintf("[qubike: the working directory stays %s; changing directory outside the project folder (%s) does not persist. To work there, use `cd dir && command` in a single call.]", env.Cwd, env.Root)
 	}
 	env.Cwd = dir
 	return ""

@@ -1,10 +1,14 @@
-# clod
+# qubike
 
-A terminal coding agent in the spirit of Claude Code. It runs on **any model served by your local [Ollama](https://ollama.com)**.
+A local AI assistant for quantum computing research. It runs on **any model served by your local [Ollama](https://ollama.com)**, on your own PC, next to the quantum simulators.
 It is written in Go with no dependencies outside the standard library.
 
+Today it is a terminal coding agent in the spirit of Claude Code. The research tools (experiments, plots, a run log, papers) are being built: see the [plan](docs/PLAN.md).
+
+The name: qubit + bike. Research as a ride for two, you and the AI.
+
 ```
-✻ clod v0.1.0 — a terminal coding agent for local models
+✻ qubike v0.1.0 — local AI for quantum research
   model: qwen2.5-coder:7b (native tools)  ·  ollama: http://localhost:11434
 
 > make hello.py that prints hi and run it
@@ -25,58 +29,58 @@ Created `hello.py` and ran it: it prints **hi**.
 
 You need Go (1.22+), git, and [Ollama](https://ollama.com) with at least one model.
 
-**[docs/SETUP.md](docs/SETUP.md)** has a guide for each system (Windows, WSL, macOS, Linux, phone). On Windows, one script, `scripts\pc-start.ps1`, installs whatever is missing and starts everything: Ollama with the model, clod, the quantum computing environment, Tailscale and WSL for phone access.
+**[docs/SETUP.md](docs/SETUP.md)** has a guide for each system (Windows, WSL, macOS, Linux, phone). On Windows, one script, `scripts\pc-start.ps1`, installs whatever is missing and starts everything: Ollama with the model, qubike, the quantum computing environment, Tailscale and WSL for phone access.
 
 ### Linux / macOS
 
 On macOS, get Go and Ollama from their websites or with Homebrew (`brew install go ollama`).
 
 ```sh
-# 1. Get and build clod
-git clone https://github.com/stoilov/clod-kod
-cd clod-kod
-go build -o clod ./cmd/clod        # or: go install github.com/stoilov/clod-kod/cmd/clod@latest
+# 1. Get and build qubike
+git clone https://github.com/stoilov/qubike
+cd qubike
+go build -o qubike ./cmd/qubike        # or: go install github.com/stoilov/qubike/cmd/qubike@latest
 
-# 2. Start Ollama, with its logs in a file so they don't mix with clod's output
+# 2. Start Ollama, with its logs in a file so they don't mix with qubike's output
 ollama serve > ~/ollama.log 2>&1 &   # skip if Ollama already runs as a service / desktop app
 ollama pull qwen2.5-coder:7b         # any model works; this one is a good start
 
-# 3. Run clod inside the project you want to work on
+# 3. Run qubike inside the project you want to work on
 cd ~/my-project
-~/clod-kod/clod -m qwen2.5-coder:7b
+~/qubike/qubike -m qwen2.5-coder:7b
 ```
 
 ### Windows
 
-The quickest way is the setup script, which installs what is missing (Ollama, Git for Windows, Go, Python, Tailscale) and builds clod. In PowerShell or Windows Terminal:
+The quickest way is the setup script, which installs what is missing (Ollama, Git for Windows, Go, Python, Tailscale) and builds qubike. In PowerShell or Windows Terminal:
 
 ```powershell
-git clone https://github.com/stoilov/clod-kod
-cd clod-kod
+git clone https://github.com/stoilov/qubike
+cd qubike
 powershell -ExecutionPolicy Bypass -File scripts\pc-start.ps1 -Model qwen2.5-coder:7b -SkipWSL
 
 cd ~\my-project
-clod          # in a new terminal
+qubike          # in a new terminal
 ```
 
-Or by hand: install [Go](https://go.dev/dl/), [Git for Windows](https://git-scm.com) (clod runs commands in its Git Bash) and [Ollama for Windows](https://ollama.com/download), then `go build -o clod.exe ./cmd/clod`.
+Or by hand: install [Go](https://go.dev/dl/), [Git for Windows](https://git-scm.com) (qubike runs commands in its Git Bash) and [Ollama for Windows](https://ollama.com/download), then `go build -o qubike.exe ./cmd/qubike`.
 
-- Run clod in **Windows Terminal or PowerShell**, not in the Git Bash window (mintty): mintty does not give programs a real console, so clod would not see your keyboard as a terminal.
-- clod uses Git Bash even if WSL is installed, so commands run on Windows, not inside Linux. The model is told to use `python` (not `python3`).
-- Conversations are saved under `%LOCALAPPDATA%\clod`.
+- Run qubike in **Windows Terminal or PowerShell**, not in the Git Bash window (mintty): mintty does not give programs a real console, so qubike would not see your keyboard as a terminal.
+- qubike uses Git Bash even if WSL is installed, so commands run on Windows, not inside Linux. The model is told to use `python` (not `python3`).
+- Conversations are saved under `%LOCALAPPDATA%\qubike`.
 
 ### Android phone
 
-The phone is only a screen: clod, the model and all code run on the PC. Install [Termux from F-Droid](https://f-droid.org/packages/com.termux/) (the Play Store version is outdated), then connect to a clod session on the PC with `mosh` and `tmux`. The session keeps running when the phone sleeps or loses the connection. Step-by-step instructions are in [docs/SETUP.md](docs/SETUP.md#using-the-phone-android-termux).
+The phone is only a screen: qubike, the model and all code run on the PC. Install [Termux from F-Droid](https://f-droid.org/packages/com.termux/) (the Play Store version is outdated), then connect to a qubike session on the PC with `mosh` and `tmux`. The session keeps running when the phone sleeps or loses the connection. Step-by-step instructions are in [docs/SETUP.md](docs/SETUP.md#using-the-phone-android-termux).
 
 ### Ollama logs
 
-Ollama prints a log line for every request (`slot …`, `[GIN] … POST "/api/chat"`). If it runs in the same terminal as clod, these lines get mixed into clod's output. Either send them to a file as above (`tail -f ~/ollama.log` to watch it), or run `ollama serve` in a separate terminal or Termux session. clod shows the useful numbers itself in the line after each answer: tokens, speed, time and context use.
+Ollama prints a log line for every request (`slot …`, `[GIN] … POST "/api/chat"`). If it runs in the same terminal as qubike, these lines get mixed into qubike's output. Either send them to a file as above (`tail -f ~/ollama.log` to watch it), or run `ollama serve` in a separate terminal or Termux session. qubike shows the useful numbers itself in the line after each answer: tokens, speed, time and context use.
 
 ### Stopping and unloading
 
 ```sh
-/exit                              # in clod (or Ctrl+D, or Ctrl+C twice)
+/exit                              # in qubike (or Ctrl+D, or Ctrl+C twice)
 ollama ps                          # which models are loaded
 ollama stop qwen2.5-coder:1.5b     # unload a model from memory now
 pkill ollama                       # stop the Ollama server
@@ -88,18 +92,18 @@ pkill ollama                       # stop the Ollama server
 
 ### Ollama on another machine
 
-Ollama can also run on another machine (e.g. a PC with a GPU): point clod at it with `--host 192.168.1.50:11434` or `OLLAMA_HOST`. The tools still act on the machine where clod runs.
+Ollama can also run on another machine (e.g. a PC with a GPU): point qubike at it with `--host 192.168.1.50:11434` or `OLLAMA_HOST`. The tools still act on the machine where qubike runs.
 
 ## Usage
 
 ```sh
-clod                         # interactive session in the current directory
-clod -m llama3.1:8b          # pick a model (remembered for next time)
-clod "explain this repo"     # interactive, starting with a prompt
-clod -c                      # continue the last conversation in this folder
-clod -r                      # pick an earlier conversation to resume
-clod -p "fix the failing test" --yes      # one-shot, non-interactive
-cat err.log | clod -p "why does this fail?"
+qubike                         # interactive session in the current directory
+qubike -m llama3.1:8b          # pick a model (remembered for next time)
+qubike "explain this repo"     # interactive, starting with a prompt
+qubike -c                      # continue the last conversation in this folder
+qubike -r                      # pick an earlier conversation to resume
+qubike -p "fix the failing test" --yes      # one-shot, non-interactive
+cat err.log | qubike -p "why does this fail?"
 ```
 
 | Flag | Meaning |
@@ -160,16 +164,16 @@ Other input:
 
 ### Project folder
 
-The folder you start clod in is the *project folder*:
+The folder you start qubike in is the *project folder*:
 - Approval prompts show the full path of the file being changed.
 - Writing or editing a file **outside** the project folder is flagged with a warning and always asks for approval, even with `--yes`, `/yolo` or an earlier "always". In non-interactive runs it is refused.
 - A `cd` in the bash tool persists only within the project folder. A `cd` that leaves the folder applies to that one command only, so later relative paths can't end up somewhere else.
 
 ### Saved conversations
 
-Every conversation is saved after each answer to `~/.local/share/clod/sessions/<folder>/` (or under `$XDG_DATA_HOME`), one JSON file per conversation, grouped by project folder.
+Every conversation is saved after each answer to `~/.local/share/qubike/sessions/<folder>/` (or under `$XDG_DATA_HOME`), one JSON file per conversation, grouped by project folder.
 
-- `clod -c` continues where you left off; `clod -r` or `/resume` lets you choose. Works with `-p` too: `clod -c -p "now run the tests"`.
+- `qubike -c` continues where you left off; `qubike -r` or `/resume` lets you choose. Works with `-p` too: `qubike -c -p "now run the tests"`.
 - The conversation is restored exactly (including tool results), while the system prompt and the project's `AGENTS.md` are rebuilt from the current state. The current model is used, even if the conversation started with a different one.
 - Approvals given with "always" and `/yolo` are not restored. Each run asks again.
 
@@ -179,7 +183,7 @@ If the project folder has `AGENTS.md` (or else `CLAUDE.md`), it is added to the 
 
 ### Memory
 
-Each project folder also has a personal `MEMORY.md`, loaded into every session alongside `AGENTS.md`. It is stored in `~/.local/share/clod/memory/<folder>/MEMORY.md`, outside the repository, so it's never committed.
+Each project folder also has a personal `MEMORY.md`, loaded into every session alongside `AGENTS.md`. It is stored in `~/.local/share/qubike/memory/<folder>/MEMORY.md`, outside the repository, so it's never committed.
 
 - Add notes with `/remember <note>`, e.g. how to run the tests, conventions, or corrections you'd otherwise repeat.
 - `/memory` shows the notes and the file's path. Edit or prune it with any editor.
@@ -189,16 +193,16 @@ Each project folder also has a personal `MEMORY.md`, loaded into every session a
 
 - Models that support Ollama's native tool calling (qwen2.5/3, llama3.1+, mistral, …) use it.
 - Other models are detected from `/api/show` capabilities, or from the "does not support tools" error, and switch to **text-based tool calling**.
-  In that mode the tools are described in the prompt and the model writes `<tool_call>{…}</tool_call>` blocks, which clod parses.
+  In that mode the tools are described in the prompt and the model writes `<tool_call>{…}</tool_call>` blocks, which qubike parses.
   Calls that models write as plain JSON or in fenced code blocks are also parsed, even in native mode.
 - **Small-model mode** is on automatically for models under 5B parameters. Ollama constrains each reply to one JSON object: a tool call whose arguments match the tool's schema, or the final answer. The first step of each turn must use a tool, because small models otherwise answer from guesses. This avoids broken JSON, invented tool names and dropped calls. Turn it on or off with `-small on|off` or `/smallmode`.
 - `<think>` reasoning is displayed dimmed and is not kept in the history.
-- Tool calls written in slightly broken JSON are repaired: Python `"""` strings, raw newlines inside strings, trailing commas. Calls that still can't be read are reported back to the model ("nothing was executed"), so it retries instead of claiming it made a change. Code blocks only count as calls when they name one of clod's tools, so example JSON in an answer is never executed.
+- Tool calls written in slightly broken JSON are repaired: Python `"""` strings, raw newlines inside strings, trailing commas. Calls that still can't be read are reported back to the model ("nothing was executed"), so it retries instead of claiming it made a change. Code blocks only count as calls when they name one of qubike's tools, so example JSON in an answer is never executed.
 - A loop guard stops the turn if the model repeats an identical tool call.
 - After each answer a dimmed line shows output tokens, generation speed, time and context use, e.g. `169 tokens · 25.6 tok/s · 7.1s · context ~2.4K / 16K (14%)`.
-- Ollama's default context (2–4K) is too small for agent work, so clod requests 16K by default. Raise it with `/ctx` if your hardware allows.
+- Ollama's default context (2–4K) is too small for agent work, so qubike requests 16K by default. Raise it with `/ctx` if your hardware allows.
 
-Config is stored in `~/.config/clod/config.json`.
+Config is stored in `~/.config/qubike/config.json`.
 
 ## Development
 
@@ -208,16 +212,16 @@ go test ./...
 
 ### Measuring tool use with real models
 
-`clod-eval` runs the agent against an Ollama model on a few fixed tasks (create a file, run a command, read a file, edit a file, a two-step task). Every run gets a fresh temporary folder and auto-approved tools. It checks the result on disk and in the answer, and prints success counts per model:
+`qubike-eval` runs the agent against an Ollama model on a few fixed tasks (create a file, run a command, read a file, edit a file, a two-step task). Every run gets a fresh temporary folder and auto-approved tools. It checks the result on disk and in the answer, and prints success counts per model:
 
 ```sh
-go run ./cmd/clod-eval -models qwen2.5-coder:1.5b,qwen3:1.7b -runs 3 -v
+go run ./cmd/qubike-eval -models qwen2.5-coder:1.5b,qwen3:1.7b -runs 3 -v
 ```
 
 Use it to check whether a change to prompts or tool calling actually helps.
 
 Layout:
-- `cmd/clod`: entry point and flags
+- `cmd/qubike`: entry point and flags
 - `internal/ollama`: streaming HTTP client for `/api/chat`, `/api/tags` and `/api/show`
 - `internal/agent`: the model ↔ tool loop, system prompt, text tool-call parser, compaction
 - `internal/tools`: the bash/read/write/edit/glob/grep/ls tools

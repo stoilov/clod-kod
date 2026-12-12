@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/agent"
+	"github.com/stoilov/qubike/internal/agent"
 )
 
 func TestFormatStats(t *testing.T) {
