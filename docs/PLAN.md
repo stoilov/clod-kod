@@ -387,7 +387,7 @@ When a result isn't ready, it stays a finding, possibly in a short internal note
 | Phase | Contents |
 |---|---|
 | **0** | **Cross-platform clod** on Windows, macOS and Linux; setup guide and start scripts; phone access through mosh + tmux (PR #7) |
-| **1** | Persistent Python session, `qec_experiment`, `plot`, experiment log. First end-to-end test: learning-path step 4, the repetition-code threshold plot (`scripts/check_quantum.py` already shows it outside clod). |
+| **1** | Persistent Python session, `qec_experiment`, `plot`, experiment log. First end-to-end test: learning-path step 4, the repetition-code threshold plot (`scripts/check_quantum.py` already shows it outside clod). Specification: `docs/specs/phase1.md`. |
 | **2** | **`clod serve` and the client app, first version:** sessions on the PC, chat with approvals, notifications, experiment list with live progress and threshold plots, morning report; installable web app over Tailscale |
 | **3** | `verify`, `code_params`, automatic result checks |
 | **4** | `arxiv_search`, local document search, research notes, playbooks, tutor mode; in the app: explanations and proofs, the learning tracker, the interactive lattice, code and circuit views, the noise-model editor, night shift |
