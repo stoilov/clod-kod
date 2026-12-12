@@ -336,3 +336,81 @@ func TestKeywords(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// The mistakes small models made in the edit evaluation, each of which used to break the file.
+func TestWriteAndEditSafeguards(t *testing.T) {
+	ctx := context.Background()
+	cfg := "{\n  \"name\": \"demo\",\n  \"port\": 8080,\n  \"debug\": false\n}\n"
+	env := setup(t)
+	path := filepath.Join(env.Cwd, "config.json")
+	reset := func() { os.WriteFile(path, []byte(cfg), 0o644) }
+	content := func() string { b, _ := os.ReadFile(path); return string(b) }
+
+	// Overwriting a file that was never read is refused.
+	reset()
+	if _, err := (WriteTool{}).Run(ctx, env, []byte(`{"path":"config.json","content":"x"}`)); err == nil || !strings.Contains(err.Error(), "not read") {
+		t.Fatalf("expected refusal to overwrite an unread file, got %v", err)
+	}
+	if content() != cfg {
+		t.Fatal("file changed despite the refusal")
+	}
+
+	// After reading: writing a fragment that breaks the JSON is refused.
+	run(t, ReadTool{}, env, `{"path":"config.json"}`)
+	if _, err := (WriteTool{}).Run(ctx, env, []byte(`{"path":"config.json","content":"  \"port\": 9090\n"}`)); err == nil || !strings.Contains(err.Error(), "invalid JSON") {
+		t.Fatalf("expected invalid-JSON refusal, got %v", err)
+	}
+	if content() != cfg {
+		t.Fatal("file changed despite the refusal")
+	}
+
+	// Line numbers copied from the read tool (tab turned into a space) are removed.
+	numbered := `     1 {\n     2   \"name\": \"demo\",\n     3   \"port\": 9090,\n     4   \"debug\": false\n     5 }\n`
+	run(t, WriteTool{}, env, `{"path":"config.json","content":"`+numbered+`"}`)
+	if want := strings.Replace(cfg, "8080", "9090", 1); content() != want {
+		t.Fatalf("line numbers not removed: %q", content())
+	}
+
+	// An edit that breaks the JSON is refused.
+	reset()
+	if _, err := (EditTool{}).Run(ctx, env, []byte(`{"path":"config.json","old_string":"\"port\": 8080,","new_string":"\"port\": 9090,,"}`)); err == nil {
+		t.Fatal("expected invalid-JSON refusal for edit")
+	}
+
+	// An empty old_string no longer suggests overwriting the file.
+	if _, err := (EditTool{}).Run(ctx, env, []byte(`{"path":"config.json","old_string":"","new_string":"\"port\": 9090"}`)); err == nil || strings.Contains(err.Error(), "write tool") {
+		t.Fatalf("unexpected message: %v", err)
+	}
+
+	// A missing old_string names the most similar line.
+	_, err := (EditTool{}).Run(ctx, env, []byte(`{"path":"config.json","old_string":"port = 8080","new_string":"port = 9090"}`))
+	if err == nil || !strings.Contains(err.Error(), `\"port\": 8080,`) {
+		t.Fatalf("expected the similar line in the message, got %v", err)
+	}
+
+	// Line numbers in old_string and new_string are removed too.
+	run(t, EditTool{}, env, `{"path":"config.json","old_string":"     3\t  \"port\": 8080,","new_string":"     3\t  \"port\": 9090,"}`)
+	if !strings.Contains(content(), `"port": 9090,`) {
+		t.Fatalf("numbered edit not applied: %q", content())
+	}
+}
+
+func TestStripLineNumbers(t *testing.T) {
+	cases := []struct {
+		in, want string
+		ok       bool
+	}{
+		{"     1\tfoo\n     2\tbar\n", "foo\nbar\n", true},
+		{"     7 a\n     8 b", "a\nb", true},
+		{"1\tx\n2\ty", "x\ny", true},
+		{"1 0.5\n2 0.7\n3 0.9\n", "1 0.5\n2 0.7\n3 0.9\n", false}, // data, not line numbers
+		{"     1 a\n     3 b", "     1 a\n     3 b", false},       // not consecutive
+		{"plain\ntext", "plain\ntext", false},
+	}
+	for _, c := range cases {
+		got, ok := stripLineNumbers(c.in)
+		if got != c.want || ok != c.ok {
+			t.Errorf("stripLineNumbers(%q) = %q, %v; want %q, %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
