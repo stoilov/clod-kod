@@ -1,3 +1,3 @@
-module github.com/stoilov/clod-kod
+module github.com/stoilov/qubike
 
 go 1.24.7

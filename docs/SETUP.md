@@ -1,4 +1,4 @@
-# Setting up clod on each system
+# Setting up qubike on each system
 
 ## Where things run
 
@@ -7,104 +7,85 @@
 | Part | Where |
 |---|---|
 | **The model** (Ollama) | PC, on the GPU |
-| **The agent** (clod: decides the next step, calls tools) | PC |
+| **The agent** (qubike: decides the next step, calls tools) | PC |
 | **Code, files, simulations** (Python, Stim, …) | PC |
 | **Your screen and keyboard** | Phone (Termux), or the PC itself |
 
-clod's tools always act on the machine clod runs on, which is why clod runs on the PC. From the phone you attach to a clod session that lives on the PC:
+qubike's tools always act on the machine qubike runs on, which is why qubike runs on the PC. From the phone you attach to a qubike session that lives on the PC:
 
-- **Now:** `mosh` + `tmux`. The session keeps running when the phone sleeps or the connection drops, and you re-attach exactly where you were. See "Using the phone" below.
-- **Later:** `clod serve`, a web interface in the phone's browser with notifications (planned; see [PLAN.md](PLAN.md)).
+- **Now:** `mosh` + `tmux` in WSL. The session keeps running when the phone sleeps or the connection drops, and you re-attach exactly where you were. See "Using the phone" below.
+- **Later:** `qubike serve`, a web interface in the phone's browser with notifications (planned; see [PLAN.md](PLAN.md)). It runs on plain Windows, without WSL.
 
-For a PC that's always on, follow "Windows PC with WSL" and "Keeping the PC available 24/7". tmux and mosh need Linux, which WSL provides; Ollama stays on Windows with the GPU.
-
-The start scripts do the setup work for you:
+The scripts:
 
 | Script | For | What it does |
 |---|---|---|
-| `scripts\pc-start.ps1` | Windows | Exposes Ollama on the network, loads the model, opens the firewall port, creates and checks the quantum environment, prints how to connect |
-| `scripts/pc-start.sh` | macOS, Linux, WSL | The same, minus the firewall step (and in WSL it uses the Ollama already running on Windows) |
+| `scripts\pc-start.ps1` | Windows | **One script for everything:** installs what is missing, starts it all, sets up WSL and Tailscale. Safe to run again |
+| `scripts/wsl-setup.sh` | WSL | The WSL part, called by `pc-start.ps1`; you don't run it yourself |
+| `scripts/pc-start.sh` | macOS, Linux | Starts Ollama with the model, creates and checks the quantum environment |
 | `scripts/check_quantum.py` | Any | Checks the quantum packages and runs a first error-correction experiment, with an optional plot |
 
 ---
 
-## Windows PC (native)
+## Windows PC
 
-**Install once:**
-
-1. [Ollama for Windows](https://ollama.com/download)
-2. [Git for Windows](https://git-scm.com). clod runs commands in its Git Bash.
-3. [Go](https://go.dev/dl/), to build clod.
-4. [Python 3](https://www.python.org/downloads/). Tick **"Add python.exe to PATH"** in the installer.
-
-**Get and build clod** (PowerShell or Windows Terminal):
+**You need:** Windows 10 or 11 with winget (built in on current versions), and this repository. If git isn't installed yet, download the repository as a ZIP from GitHub and unpack it; later runs can use git.
 
 ```powershell
-git clone https://github.com/stoilov/clod-kod
-cd clod-kod
-go build -o clod.exe ./cmd/clod
+git clone https://github.com/stoilov/qubike
+cd qubike
+powershell -ExecutionPolicy Bypass -File scripts\pc-start.ps1 -Model "<model>"
 ```
 
-**Start everything.** Run this each time you start a session; the first run also installs the quantum packages:
+Run it again any time, without `-Model`: it remembers your settings, installs or changes only what is missing, and starts everything. A sign-in task runs the start part after every reboot.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\pc-start.ps1 -Model "hf.co/bartowski/Qwen3.8-27B-GGUF:IQ3_M"
-```
+**What it does, in order:**
 
-The script will:
+1. **Programs:** installs Ollama, Git for Windows (qubike runs commands in its bash), Go (builds qubike), Python and Tailscale, each only if missing.
+2. **qubike:** builds it for Windows and for WSL, and puts a `qubike` command on your PATH that starts qubike with the quantum Python environment active. Sets the model as qubike's default unless you've already chosen one.
+3. **Ollama:** sets `OLLAMA_HOST=0.0.0.0:11434` for your user so other devices can reach it, restarts it in the background (log in `%TEMP%\ollama.log`), downloads the model if needed and loads it. The Ollama tray icon disappears while the background server runs; that's expected.
+4. **Firewall:** opens port 11434 for private networks (home Wi-Fi, never public networks) and for your Tailscale devices.
+5. **Tailscale:** the first time, a browser page asks you to sign in. Use the same account on the phone. The script then prints the PC's Tailscale address, which works from anywhere.
+6. **Quantum environment:** creates `~\qubike-lab`, installs [`requirements-quantum.txt`](../scripts/requirements-quantum.txt) and runs the check: a repetition-code experiment whose table shows error correction at work.
+7. **WSL** (skip with `-SkipWSL`), described below.
+8. **Sign-in task** `qubike start`: starts Ollama with the model after every reboot.
+9. **How to connect:** prints the exact commands for this PC, WSL and the phone, with your addresses filled in.
 
-- set `OLLAMA_HOST=0.0.0.0:11434` for your user, so Ollama accepts connections from your network;
-- restart Ollama in the background (log in `%TEMP%\ollama.log`) and load the model into memory;
-- open port 11434 for **private** networks. This needs an **administrator** PowerShell once; without one, the script tells you what to do;
-- create `~\clod-quantum` (first run only), install [`requirements-quantum.txt`](../scripts/requirements-quantum.txt), and run the check: a repetition-code experiment whose table shows error correction at work;
-- print the model's network address (for WSL or other machines) and how to reach the PC from the phone.
+Steps that need an administrator (firewall rules, installing WSL) are collected and run together at the end, so Windows asks for permission once.
 
-The restart replaces the Ollama tray app with a background server, so the tray icon disappears. That's expected; after a reboot the tray app starts again, already exposed.
+**Options:** `-Model <name>`, `-Distro <WSL distribution>`, `-SkipWSL`, `-SkipTailscale`, `-SkipQuantum`, `-KeepAlive 30m` (how long the model stays loaded after the last request), `-Yes` (answer yes to every question).
 
-**Use clod on the PC:**
+**Use qubike on the PC:** open a new terminal (so it sees the updated PATH), go to a project folder and run `qubike`. Use **Windows Terminal or PowerShell**, not the Git Bash window (mintty), where qubike can't detect your keyboard as a terminal.
 
-```powershell
-& "$HOME\clod-quantum\Scripts\Activate.ps1"   # so the model's `python` is the quantum environment
-cd ~\my-research
-~\clod-kod\clod.exe -m "hf.co/bartowski/Qwen3.8-27B-GGUF:IQ3_M"
-```
+### The WSL part
 
-Run clod in **Windows Terminal or PowerShell**, not the Git Bash window (mintty), where clod can't detect your keyboard as a terminal.
+WSL is only needed for phone access through mosh and tmux, which don't exist for Windows. **An existing WSL is reused**: nothing is reinstalled, and only missing pieces are added.
 
-## Windows PC with WSL (Linux inside Windows)
+- **No WSL yet:** the script offers to install WSL with Ubuntu. That needs one restart; then open **Ubuntu** from the Start menu once to choose a Linux user name and password, and run the script again.
+- **Your distribution:** your default one, or `-Distro <name>`. Ubuntu and Debian are supported, and it must run on WSL 2.
+- **`.wslconfig`:** your values stay as they are. If any of these settings is missing, the script shows it and asks before adding it, keeping a backup of the file:
 
-This is the smoothest setup for the quantum packages. **Ollama stays on Windows** and uses the GPU directly, while clod and Python run in WSL.
+  ```ini
+  [wsl2]
+  networkingMode=mirrored    # WSL shares the PC's address: localhost works both ways, and the phone can reach WSL (Windows 11 22H2+)
+  memory=<half your RAM>GB   # the most WSL may use: a limit, not a reservation
+  [experimental]
+  autoMemoryReclaim=gradual  # WSL hands unused memory back to Windows
+  ```
 
-1. **On Windows**, run `scripts\pc-start.ps1` as above. Add `-SkipQuantum` if all your quantum work will be in WSL.
-2. **Let WSL reach Windows and use more memory.** Create `C:\Users\<you>\.wslconfig`:
+  WSL restarts to apply them, which ends anything running in WSL; the script asks first.
+- **As root inside WSL:** installs git, curl, Python's venv, tmux, mosh and an SSH server; turns on systemd if needed; runs SSH on **port 2222** (port 22 may belong to Windows) and starts it with WSL.
+- **As your WSL user:** installs qubike in `~/bin`; adds a marked block to `~/.bashrc` that puts `~/bin` on PATH, points qubike at the Windows Ollama and starts qubike with the quantum environment; sets tmux's `window-size latest`; creates `~/qubike-lab` and runs the check.
+- **Windows side:** the firewall rules that let the phone into WSL (TCP 2222, UDP 60000–61000), and a hidden task, `qubike keep WSL running`, that keeps WSL running after every window closes, so tmux sessions survive.
 
-   ```ini
-   [wsl2]
-   networkingMode=mirrored   # Windows 11: localhost works between Windows and WSL
-   memory=24GB               # default is about half your RAM; leave ~8 GB for Windows
-   processors=8              # cores WSL may use (default: all)
-   ```
-
-   Then run `wsl --shutdown` in PowerShell and reopen WSL.
-3. **In WSL (Ubuntu):**
-
-   ```bash
-   sudo apt update && sudo apt install -y git curl python3-venv golang-go
-   git clone https://github.com/stoilov/clod-kod ~/clod-kod && cd ~/clod-kod
-   go build -o ~/bin/clod ./cmd/clod     # Ubuntu's Go may be too old: then use https://go.dev/dl
-   scripts/pc-start.sh "hf.co/bartowski/Qwen3.8-27B-GGUF:IQ3_M"
-   ```
-
-   The script sees the Windows Ollama on `localhost` and doesn't start a second one. Without mirrored networking, point it at the PC's address instead:
-   `OLLAMA_URL=http://192.168.0.3:11434 scripts/pc-start.sh <model>`.
-4. **Keep projects in WSL's own disk** (`~/research`), not under `/mnt/c/...`, which is much slower.
+Keep projects in WSL's own disk (`~/research`), not under `/mnt/c/...`, which is much slower.
 
 ## macOS (MacBook, 16 GB)
 
 ```bash
 brew install go ollama python      # or install them from their websites
-git clone https://github.com/stoilov/clod-kod ~/clod-kod && cd ~/clod-kod
-go build -o ~/bin/clod ./cmd/clod
+git clone https://github.com/stoilov/qubike ~/qubike && cd ~/qubike
+go build -o ~/bin/qubike ./cmd/qubike
 scripts/pc-start.sh qwen2.5-coder:14b
 ```
 
@@ -116,8 +97,8 @@ scripts/pc-start.sh qwen2.5-coder:14b
 Install Go, git, Python 3 (with `python3-venv`) and [Ollama](https://ollama.com/download), then:
 
 ```bash
-git clone https://github.com/stoilov/clod-kod ~/clod-kod && cd ~/clod-kod
-go build -o ~/bin/clod ./cmd/clod
+git clone https://github.com/stoilov/qubike ~/qubike && cd ~/qubike
+go build -o ~/bin/qubike ./cmd/qubike
 scripts/pc-start.sh <model>
 ```
 
@@ -125,55 +106,43 @@ If Ollama runs as a systemd service, the script uses it. To expose it on the net
 
 ## Using the phone (Android, Termux)
 
-The phone runs only `mosh`, a robust version of SSH, which shows a `tmux` session running on the PC. clod, the model and all code stay on the PC.
+The phone runs only `mosh`, a robust version of SSH, which shows a `tmux` session running on the PC. qubike, the model and all code stay on the PC.
 
-**1. In WSL on the PC (once):** install an SSH server, mosh and tmux, and start the SSH server automatically.
-
-```bash
-sudo apt install -y openssh-server mosh tmux
-# Port 2222, so it does not clash with a Windows SSH server on port 22
-sudo sed -i 's/^#\?Port .*/Port 2222/' /etc/ssh/sshd_config
-# Start SSH as a normal service (Ubuntu's default socket activation ignores the port setting)
-sudo systemctl disable --now ssh.socket 2>/dev/null; sudo systemctl enable --now ssh
-```
-
-- This needs systemd in WSL. Ubuntu enables it by default; otherwise add `[boot]` / `systemd=true` to `/etc/wsl.conf` and run `wsl --shutdown`.
-- With mirrored networking, WSL listens on the PC's own address.
-- Windows also has a separate firewall for WSL. To let the phone in, run this once in an **administrator** PowerShell (from Microsoft's WSL networking docs):
-
-```powershell
-New-NetFirewallHyperVRule -Name clod-ssh -DisplayName "clod SSH (WSL)" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 2222
-New-NetFirewallHyperVRule -Name clod-mosh -DisplayName "clod mosh (WSL)" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 60000-61000
-```
+**1. On the PC:** `pc-start.ps1` sets up WSL for this (SSH on port 2222, mosh, tmux, the firewall rules, keeping WSL running). At the end it prints the commands below with your user name and addresses filled in.
 
 **2. On the phone (once):**
 
+- Install [Tailscale](https://tailscale.com/download) and sign in with the same account as on the PC. The PC is then reachable from anywhere, not only at home.
+- In Termux:
+
 ```sh
 pkg install mosh openssh
-ssh-keygen -t ed25519                     # press Enter for the defaults
-ssh-copy-id -p 2222 <wsl-user>@192.168.0.3   # log in with keys instead of a password
+ssh-keygen -t ed25519                          # press Enter for the defaults
+ssh-copy-id -p 2222 <wsl-user>@<PC address>    # log in with keys instead of a password
 ```
+
+`<PC address>` is the PC's home address (for example `192.168.x.x`) or its Tailscale address (`100.x.y.z`), which works at home and away. `ssh-copy-id` asks for your WSL password once.
 
 **3. Every time:**
 
 ```sh
-mosh --ssh="ssh -p 2222" <wsl-user>@192.168.0.3 -- tmux new -A -s clod
+mosh --ssh="ssh -p 2222" <wsl-user>@<PC address> -- tmux new -A -s qubike
 ```
 
-This opens the `clod` tmux session on the PC, creating it the first time. Start clod in it, as on the PC:
+This opens the `qubike` tmux session on the PC, creating it the first time. Start qubike in it, as on the PC:
 
 ```bash
-source ~/clod-quantum/bin/activate && cd ~/research && clod -m "<model>"
+cd ~/research && qubike
 ```
 
-To leave, close Termux or press Ctrl+B then D. clod keeps working, and the same command brings you back to where it was. While you're away, a task waits at any permission prompt until you return.
+To leave, close Termux or press Ctrl+B then D. qubike keeps working, and the same command brings you back to where it was. While you're away, a task waits at any permission prompt until you return.
 
 ### Using the PC as a client too
 
 On the PC, open a WSL (Ubuntu) tab in Windows Terminal and run the same command:
 
 ```bash
-tmux new -A -s clod
+tmux new -A -s qubike
 ```
 
 You're in the same session as the phone: same conversation, same running task. Start something on the PC and check on it from the phone, or the other way round. Both can be attached at the same time.
@@ -187,43 +156,35 @@ tmux source-file ~/.tmux.conf 2>/dev/null || true   # applies it to a running tm
 
 Other options:
 
-- `tmux attach -d -t clod` takes the session over and disconnects the other screen.
+- `tmux attach -d -t qubike` takes the session over and disconnects the other screen.
 - Separate sessions run side by side, for example `tmux new -A -s sweep` for a long simulation and `tmux new -A -s chat` for questions, and either device can attach to either one.
 
 ## Keeping the PC available 24/7
 
 - **No sleep:** Settings → System → Power → Screen and sleep → **when plugged in, put my device to sleep after: Never**. The screen may still turn off.
 - **No surprise restarts:** Settings → Windows Update → Advanced options → **Active hours**. Set them to cover the times you work.
-- **Ollama after a reboot:** the Ollama app starts when you sign in, already exposed to the network (`pc-start.ps1` saved `OLLAMA_HOST`).
-- **WSL must stay running.** WSL can shut its Linux machine down when no Windows terminal is attached, which would end the tmux session and SSH server. Keep it alive with a task that starts at sign-in. In PowerShell (not as administrator):
-
-  ```powershell
-  $action  = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "--exec sleep infinity"
-  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-  Register-ScheduledTask -TaskName "clod keep WSL running" -Action $action -Trigger $trigger `
-      -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries)
-  Start-ScheduledTask -TaskName "clod keep WSL running"
-  ```
-
-  **Check that it works:** close every terminal window on the PC, wait two minutes, then connect from the phone.
+- **After a reboot:** the `qubike start` task starts Ollama with the model, the `qubike keep WSL running` task starts WSL (and with it the SSH server), and Tailscale starts as a Windows service. All three are set up by `pc-start.ps1`.
+- **Check that WSL stays up:** close every terminal window on the PC, wait two minutes, then connect from the phone.
 - **After a reboot, nothing starts until someone signs in.** If the PC sits at home, turning on automatic sign-in for your account is the simplest fix; the screen can lock afterwards. Otherwise, sign in once after updates.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| The phone can't connect | Check that the phone is on the same Wi-Fi; your Wi-Fi is a **Private** network in Windows settings; the WSL firewall rules above exist; and `ssh -p 2222 <wsl-user>@<PC IP>` works from the phone |
+| The phone can't connect | Away from home, use the Tailscale address and check Tailscale is on in the phone. At home, check the phone is on the same Wi-Fi and your Wi-Fi is a **Private** network in Windows settings. Then check `ssh -p 2222 <wsl-user>@<PC address>` works from the phone |
+| winget is missing or an install fails | Install that program from the link the script prints, then run the script again |
+| `systemd is turned on ... but is not running` | Update WSL: `wsl --update`, then `wsl --shutdown`, then run the script again |
 | mosh says "Nothing received from server" | The UDP rule for ports 60000–61000 is missing; plain `ssh -p 2222` still works meanwhile |
-| The phone session is gone after some time | WSL was shut down. Set up the keep-running task above, then check it |
+| The phone session is gone after some time | WSL was shut down. Check that the `qubike keep WSL running` task exists in Task Scheduler and is running; run `pc-start.ps1` again to recreate it |
 | "running scripts is disabled on this system" | Start it as shown: `powershell -ExecutionPolicy Bypass -File scripts\pc-start.ps1` |
-| `bash not found: install Git for Windows` | Install Git for Windows; clod needs its Git Bash |
-| The model is slow or Ollama runs out of memory | The model plus its context must fit in the GPU's 16 GB. Use a smaller quantization, or a smaller context with `clod -ctx 8192` |
-| The model's Python lacks `stim` and similar packages | Activate the quantum environment before starting clod (the last lines of the start script show how) |
-| The quantum check fails to install packages | Make sure Python is 64-bit and recent (3.10+), then delete `~/clod-quantum` and run the start script again |
+| `bash not found: install Git for Windows` | Install Git for Windows; qubike needs its Git Bash |
+| The model is slow or Ollama runs out of memory | The model plus its context must fit in the GPU's memory. Use a smaller quantization, or a smaller context with `qubike -ctx 8192` |
+| The model's Python lacks `stim` and similar packages | Start qubike with the `qubike` command the script installed: it activates the quantum environment. In an old terminal, open a new one first |
+| The quantum check fails to install packages | Make sure Python is 64-bit and recent (3.10+), then delete `~/qubike-lab` and run the start script again |
 
 ## Security
 
 - Exposing Ollama lets **anyone on your network** use your models; it has no password.
 - SSH gives full access to your WSL user: use key login (`ssh-copy-id` above) and a strong password.
 - Keep it to your home network: the firewall rule is for private networks only. Never forward port 11434 on your router.
-- To use the PC from outside your home, use a VPN such as Tailscale instead.
+- To use the PC from outside your home, use Tailscale (set up by `pc-start.ps1`), never router port forwarding. Only devices signed in to your Tailscale account can reach the PC.

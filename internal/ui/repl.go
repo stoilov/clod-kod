@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/agent"
-	"github.com/stoilov/clod-kod/internal/config"
-	"github.com/stoilov/clod-kod/internal/ollama"
-	"github.com/stoilov/clod-kod/internal/session"
-	"github.com/stoilov/clod-kod/internal/tools"
+	"github.com/stoilov/qubike/internal/agent"
+	"github.com/stoilov/qubike/internal/config"
+	"github.com/stoilov/qubike/internal/ollama"
+	"github.com/stoilov/qubike/internal/session"
+	"github.com/stoilov/qubike/internal/tools"
 )
 
 // Version is the program version.
@@ -90,7 +90,7 @@ func findCommand(name string) *command {
 // Banner prints the welcome screen.
 func (r *REPL) Banner() {
 	t := r.Term
-	t.Printf("%s %s", t.c(bold+magenta, "✻ clod"), t.c(gray, "v"+Version+" — a terminal coding agent for local models"))
+	t.Printf("%s %s", t.c(bold+magenta, "✻ qubike"), t.c(gray, "v"+Version+" — local AI for quantum research"))
 	t.Dimf("  model: %s (%s)  ·  ollama: %s", r.Agent.Model, ToolMode(r.Agent), r.Client.Host)
 	t.Dimf("  project folder: %s  (files outside it always need approval)", r.Agent.Env.Root)
 	if name, _ := agent.ProjectInstructions(r.Agent.Env.Root); name != "" {

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/memory"
-	"github.com/stoilov/clod-kod/internal/ollama"
-	"github.com/stoilov/clod-kod/internal/tools"
+	"github.com/stoilov/qubike/internal/memory"
+	"github.com/stoilov/qubike/internal/ollama"
+	"github.com/stoilov/qubike/internal/tools"
 )
 
 func TestParseTextCalls(t *testing.T) {
@@ -210,17 +210,17 @@ func TestAgentNativeToolLoop(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("hello world\n"), 0o644)
 	srv, reqs := fakeOllama(t, true, []ollama.Message{
 		{Content: "", ToolCalls: []ollama.ToolCall{{Function: ollama.ToolCallFunction{Name: "read", Arguments: json.RawMessage(`{"path":"hello.txt"}`)}}}},
-		{Content: "", ToolCalls: []ollama.ToolCall{{Function: ollama.ToolCallFunction{Name: "edit", Arguments: json.RawMessage(`{"path":"hello.txt","old_string":"world","new_string":"clod"}`)}}}},
-		{Content: "Done: replaced world with clod."},
+		{Content: "", ToolCalls: []ollama.ToolCall{{Function: ollama.ToolCallFunction{Name: "edit", Arguments: json.RawMessage(`{"path":"hello.txt","old_string":"world","new_string":"qubike"}`)}}}},
+		{Content: "Done: replaced world with qubike."},
 	})
 	ui := &fakeUI{}
 	a := New(ollama.New(srv.URL), "fake", tools.Default(), tools.NewEnv(dir), ui)
 	a.NumCtx = 8192
-	if err := a.Run(context.Background(), "change world to clod in hello.txt"); err != nil {
+	if err := a.Run(context.Background(), "change world to qubike in hello.txt"); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, "hello.txt"))
-	if string(data) != "hello clod\n" {
+	if string(data) != "hello qubike\n" {
 		t.Fatalf("file not edited: %q", data)
 	}
 	if !strings.Contains(ui.text.String(), "Done: replaced") {

@@ -1,9 +1,9 @@
-// Command clod-eval measures how reliably models complete simple tool-using tasks with clod.
+// Command qubike-eval measures how reliably models complete simple tool-using tasks with qubike.
 //
 // Each run gives the agent a fresh temporary folder and one task, approves every tool call,
 // and checks the result on disk and in the final answer. It prints a success table per model.
 //
-//	go run ./cmd/clod-eval -models qwen2.5-coder:1.5b,qwen3:1.7b -runs 3
+//	go run ./cmd/qubike-eval -models qwen2.5-coder:1.5b,qwen3:1.7b -runs 3
 package main
 
 import (
@@ -19,10 +19,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/agent"
-	"github.com/stoilov/clod-kod/internal/ollama"
-	"github.com/stoilov/clod-kod/internal/tools"
-	"github.com/stoilov/clod-kod/internal/ui"
+	"github.com/stoilov/qubike/internal/agent"
+	"github.com/stoilov/qubike/internal/ollama"
+	"github.com/stoilov/qubike/internal/tools"
+	"github.com/stoilov/qubike/internal/ui"
 )
 
 // task is one scenario. setup prepares the folder and returns the prompt; check returns ""
@@ -165,7 +165,7 @@ func main() {
 	)
 	flag.Parse()
 	if *models == "" {
-		fmt.Fprintln(os.Stderr, "usage: clod-eval -models m1,m2 [-runs 3] [-tasks create,run]")
+		fmt.Fprintln(os.Stderr, "usage: qubike-eval -models m1,m2 [-runs 3] [-tasks create,run]")
 		os.Exit(2)
 	}
 	h := *host
@@ -212,7 +212,7 @@ func main() {
 
 func runOnce(client *ollama.Client, model string, info *ollama.ShowResponse, t task, rnd *rand.Rand,
 	timeout time.Duration, maxSteps int, temp float64, small string) result {
-	dir, err := os.MkdirTemp("", "clod-eval-")
+	dir, err := os.MkdirTemp("", "qubike-eval-")
 	if err != nil {
 		panic(err)
 	}

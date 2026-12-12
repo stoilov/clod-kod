@@ -28,7 +28,7 @@ var (
 	githubURL    = "https://api.github.com/search/repositories"
 )
 
-const userAgent = "clod (command-line coding assistant)"
+const userAgent = "qubike (command-line coding assistant)"
 
 type searchResult struct{ title, url, text string }
 

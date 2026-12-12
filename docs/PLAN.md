@@ -1,15 +1,15 @@
-# clod: a local AI assistant for quantum computing research
+# qubike: a local AI assistant for quantum computing research
 
 ## Purpose
 
-clod started as a lean copy of a coding assistant for local Ollama models. The new goal is narrower and more useful. clod becomes a research assistant for **quantum computing research**. It runs a local AI model and quantum simulators on one ordinary PC.
+qubike started as a lean copy of a coding assistant for local Ollama models. The new goal is narrower and more useful. qubike becomes a research assistant for **quantum computing research**. It runs a local AI model and quantum simulators on one ordinary PC.
 
 **Scope:** any quantum research problem that one PC can simulate (see "Research areas"). **Quantum error correction (QEC) is the first focus, not the limit.** It was chosen because the field needs work and fits a PC well.
 
 It serves three aims:
 
-- **Learning by doing.** clod teaches the field through small experiments that run on the PC, each tied to a research goal, for people who know Python but are new to quantum computing.
-- **Research.** clod runs, checks, records and visualizes simulations of quantum systems (error-correcting codes and decoders, algorithms, physical models, noise), aimed at questions that are still open.
+- **Learning by doing.** qubike teaches the field through small experiments that run on the PC, each tied to a research goal, for people who know Python but are new to quantum computing.
+- **Research.** qubike runs, checks, records and visualizes simulations of quantum systems (error-correcting codes and decoders, algorithms, physical models, noise), aimed at questions that are still open.
 - **Papers.** Research is meant to be published. Results move from logged runs to papers through three gates (new, solid, worth it); see "From results to papers".
 
 ## Guiding principle
@@ -27,22 +27,22 @@ A local model (7–30B) is a good operator of tools, but an unreliable physicist
 | Part | Where it runs |
 |---|---|
 | The model (Ollama) | PC, on the GPU |
-| The agent (clod: plans, calls tools) | PC |
+| The agent (qubike: plans, calls tools) | PC |
 | Code, files, simulations (Python, Stim…) | PC |
 | Screen and keyboard | Phone, or the PC itself |
 
 | Machine | Role |
 |---|---|
-| **A PC with a GPU** (Windows, macOS or Linux) | Everything above: model, agent, code and files. On Windows, Ollama runs natively, and clod and Python run natively or in WSL. |
+| **A PC with a GPU** (Windows, macOS or Linux) | Everything above: model, agent, code and files. On Windows, Ollama runs natively, and qubike and Python run natively or in WSL. |
 | **A laptop** | The same role when used on its own, with a smaller model |
 | **A phone** | Client only: shows a session running on the PC |
 
-clod must build and run on Windows, macOS and Linux.
+qubike must build and run on Windows, macOS and Linux.
 
 **Work must survive disconnects.** Tasks keep running on the PC when the phone sleeps or loses the connection, and the phone re-attaches later.
 
-- **Now:** clod runs in a `tmux` session on the PC (in WSL on Windows), and the phone attaches with `mosh`. Setup is in [SETUP.md](SETUP.md).
-- **Next:** `clod serve` (phase 2 below), the proper version:
+- **Now:** qubike runs in a `tmux` session on the PC (in WSL on Windows), and the phone attaches with `mosh`. Setup is in [SETUP.md](SETUP.md).
+- **Next:** `qubike serve` (phase 2 below), the proper version:
   - **Sessions live on the PC** and survive any disconnect. Several can run at once, for example a long sweep in one and a chat in another.
   - **Any device can attach:** the client app on the phone or the PC (see "The client app"), or a terminal.
   - **Push notifications to the phone** when a task needs approval or finishes.
@@ -83,7 +83,7 @@ Areas that fit one PC, with examples of the kind of question each allows. Each n
 
 ## Software stack
 
-- **Controller:** clod, in Go, with no dependencies beyond the standard library.
+- **Controller:** qubike, in Go, with no dependencies beyond the standard library.
 - **Python session:** a long-running Python process (a Jupyter kernel) on the PC that keeps state between steps.
 - **QEC:** Stim (circuits and sampling), sinter (parallel sweeps), PyMatching (matching decoder) and ldpc (BP-OSD decoder for qLDPC codes).
 - **General:** Qiskit with Aer, QuTiP, quimb, and OpenQASM 3 as the exchange format.
@@ -147,7 +147,7 @@ Areas that fit one PC, with examples of the kind of question each allows. Each n
 - **Terminal:** saves PNG/SVG files, prints a short table, and shows inline images where the terminal supports it.
 - **In the client app:** interactive versions of all of these; see "The client app".
 
-## The client app (`clod serve`)
+## The client app (`qubike serve`)
 
 The interface to the PC, for the phone and the PC alike.
 
@@ -331,12 +331,12 @@ Candidate projects in other areas, each sized for one PC. Each starts with a lit
 
 ## From results to papers
 
-Research produces papers. Every result moves along one path, from a logged run to a possible publication, and **three gates** decide when a paper is worth writing and publishing. clod prepares the evidence for each gate; **a person makes every gate decision**.
+Research produces papers. Every result moves along one path, from a logged run to a possible publication, and **three gates** decide when a paper is worth writing and publishing. qubike prepares the evidence for each gate; **a person makes every gate decision**.
 
 ### Where research lives
 
 - **Experiments, notes and drafts go in a separate, private research repository,** not in this public tool repository. Unpublished results stay private until they are published, so nobody can take them first.
-- The tool (clod) stays public.
+- The tool (qubike) stays public.
 
 ### Stages
 
@@ -386,9 +386,9 @@ When a result isn't ready, it stays a finding, possibly in a short internal note
 
 | Phase | Contents |
 |---|---|
-| **0** | **Cross-platform clod** on Windows, macOS and Linux; setup guide and start scripts; phone access through mosh + tmux (PR #7) |
-| **1** | Persistent Python session, `qec_experiment`, `plot`, experiment log. First end-to-end test: learning-path step 4, the repetition-code threshold plot (`scripts/check_quantum.py` already shows it outside clod). Specification: `docs/specs/phase1.md`. |
-| **2** | **`clod serve` and the client app, first version:** sessions on the PC, chat with approvals, notifications, experiment list with live progress and threshold plots, morning report; installable web app over Tailscale |
+| **0** | **Cross-platform qubike** on Windows, macOS and Linux; setup guide and start scripts; phone access through mosh + tmux (PR #7) |
+| **1** | Persistent Python session, `qec_experiment`, `plot`, experiment log. First end-to-end test: learning-path step 4, the repetition-code threshold plot (`scripts/check_quantum.py` already shows it outside qubike). Specification: `docs/specs/phase1.md`. |
+| **2** | **`qubike serve` and the client app, first version:** sessions on the PC, chat with approvals, notifications, experiment list with live progress and threshold plots, morning report; installable web app over Tailscale |
 | **3** | `verify`, `code_params`, automatic result checks |
 | **4** | `arxiv_search`, local document search, research notes, playbooks, tutor mode; in the app: explanations and proofs, the learning tracker, the interactive lattice, code and circuit views, the noise-model editor, night shift |
 | **5** | **Papers:** the findings log, the gate records, the `paper` playbook (LaTeX template, figures from the log, BibTeX, Tectonic build, number-to-run check); in the app: the findings board and draft preview |
@@ -397,12 +397,12 @@ When a result isn't ready, it stays a finding, possibly in a short internal note
 
 ## Open decisions
 
-- Whether to rename the project now that its purpose has changed.
 - Creating the private research repository for experiments, notes and drafts, before the first real research results.
 
 ## Decided
 
-- **The phone is only a screen.** The model, agent, code and files run on the PC, and work survives disconnects. Until `clod serve` exists, the phone uses mosh + tmux.
+- **The name is qubike** (qubit + bike), replacing the working name "clod". The Python package is `qubike`, and the quantum Python environment lives in `~/qubike-lab`.
+- **The phone is only a screen.** The model, agent, code and files run on the PC, and work survives disconnects. Until `qubike serve` exists, the phone uses mosh + tmux.
 - **Scope is all of quantum computing research.** Error correction is the first focus, not the limit.
 - **The client is an installable web app served over Tailscale,** with every feature available on the phone. Tailscale also gives access to the home PC from anywhere. A native Android app is only a fallback.
 - **Research aims at papers.** Every research thread follows the path from logged runs to publication, and a person decides at each of the three gates.

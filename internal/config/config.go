@@ -14,14 +14,14 @@ type Config struct {
 	NumCtx int    `json:"num_ctx,omitempty"`
 }
 
-// Path returns the config file location (~/.config/clod/config.json on Linux).
+// Path returns the config file location (~/.config/qubike/config.json on Linux).
 func Path() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		home, _ := os.UserHomeDir()
 		dir = filepath.Join(home, ".config")
 	}
-	return filepath.Join(dir, "clod", "config.json")
+	return filepath.Join(dir, "qubike", "config.json")
 }
 
 // Load reads the config; a missing file yields an empty config.

@@ -57,7 +57,7 @@ func (WebFetchTool) Run(ctx context.Context, _ *Env, raw json.RawMessage) (strin
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "clod (command-line coding assistant)")
+	req.Header.Set("User-Agent", "qubike (command-line coding assistant)")
 	req.Header.Set("Accept", "text/html, text/plain, application/json;q=0.9, */*;q=0.5")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

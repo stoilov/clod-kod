@@ -1,4 +1,4 @@
-// Command clod is a terminal coding agent that runs on local models through Ollama.
+// Command qubike is a local AI assistant for quantum computing research, running on local models through Ollama.
 package main
 
 import (
@@ -12,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/agent"
-	"github.com/stoilov/clod-kod/internal/config"
-	"github.com/stoilov/clod-kod/internal/memory"
-	"github.com/stoilov/clod-kod/internal/ollama"
-	"github.com/stoilov/clod-kod/internal/session"
-	"github.com/stoilov/clod-kod/internal/tools"
-	"github.com/stoilov/clod-kod/internal/ui"
+	"github.com/stoilov/qubike/internal/agent"
+	"github.com/stoilov/qubike/internal/config"
+	"github.com/stoilov/qubike/internal/memory"
+	"github.com/stoilov/qubike/internal/ollama"
+	"github.com/stoilov/qubike/internal/session"
+	"github.com/stoilov/qubike/internal/tools"
+	"github.com/stoilov/qubike/internal/ui"
 )
 
 func main() {
@@ -47,14 +47,14 @@ func run() int {
 	flag.BoolVar(cont, "c", false, "shorthand for -continue")
 	flag.BoolVar(resume, "r", false, "shorthand for -resume")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "clod %s — a terminal coding agent for local Ollama models\n\n", ui.Version)
-		fmt.Fprintf(os.Stderr, "Usage:\n  clod [flags] [initial prompt]\n  clod -p \"prompt\" [flags]   (non-interactive)\n\nFlags:\n")
+		fmt.Fprintf(os.Stderr, "qubike %s — a local AI assistant for quantum computing research\n\n", ui.Version)
+		fmt.Fprintf(os.Stderr, "Usage:\n  qubike [flags] [initial prompt]\n  qubike -p \"prompt\" [flags]   (non-interactive)\n\nFlags:\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 
 	if *version {
-		fmt.Println("clod", ui.Version)
+		fmt.Println("qubike", ui.Version)
 		return 0
 	}
 
@@ -150,7 +150,7 @@ func run() int {
 			p = initial
 		}
 		if !term.Interactive {
-			// Piped stdin is extra context: `cat log | clod -p "why does this fail?"`.
+			// Piped stdin is extra context: `cat log | qubike -p "why does this fail?"`.
 			if data, _ := io.ReadAll(io.LimitReader(os.Stdin, 1<<20)); len(strings.TrimSpace(string(data))) > 0 {
 				p += "\n\n<stdin>\n" + string(data) + "\n</stdin>"
 			}

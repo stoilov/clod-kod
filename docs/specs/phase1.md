@@ -2,7 +2,7 @@
 
 Status: **draft for review**. Nothing here is built yet.
 
-Phase 1 turns clod from a general coding assistant into a research assistant that can run quantum experiments, record them, and plot them. At the end of it, a single prompt such as
+Phase 1 turns qubike from a general coding assistant into a research assistant that can run quantum experiments, record them, and plot them. At the end of it, a single prompt such as
 
 > Run a repetition-code threshold study for distances 3, 5 and 7, and plot it.
 
@@ -16,7 +16,7 @@ The plan (`docs/PLAN.md`) says *what* and *why*. This document says exactly *how
 
 | Item | Purpose |
 |---|---|
-| Python worker | A persistent Python process that clod talks to |
+| Python worker | A persistent Python process that qubike talks to |
 | `python` tool | Run Python code in that persistent session |
 | Experiment log | Every recorded run gets an ID and a folder with parameters, versions, results and figures |
 | `qec_experiment` tool | Error-correction sweeps with Stim, sinter and PyMatching |
@@ -28,7 +28,7 @@ The plan (`docs/PLAN.md`) says *what* and *why*. This document says exactly *how
 
 - bivariate bicycle codes, custom check matrices, BP-OSD and union-find decoders;
 - biased, erasure and leakage noise models;
-- background jobs that outlive a clod session (comes with `clod serve`, phase 2);
+- background jobs that outlive a qubike session (comes with `qubike serve`, phase 2);
 - `simulate`, `circuit_info`, `verify`, `code_params`;
 - the web app and interactive views;
 - toolkits for areas other than error correction.
@@ -38,23 +38,23 @@ Phase 1 is built so these slot in without changes to the worker protocol or the 
 ## 2. Architecture
 
 ```
-clod (Go)                                   Python worker (venv)
+qubike (Go)                                 Python worker (venv)
 ─────────────────────────                   ──────────────────────────────
 agent loop                                  worker.py  (JSON lines on a private pipe)
   └─ tools: python, qec_experiment, plot ──▶   ├─ exec of user code (python tool)
-       internal/lab  (process, protocol)        ├─ lab.qec    (qec_experiment)
-                                                ├─ lab.plots  (plot)
-                                                └─ lab.runlog (experiment log)
+       internal/lab  (process, protocol)        ├─ qubike.qec    (qec_experiment)
+                                                ├─ qubike.plots  (plot)
+                                                └─ qubike.runlog (experiment log)
 ```
 
-- **One worker per clod session**, started the first time a lab tool is used. Sessions that never use a lab tool never start Python.
+- **One worker per qubike session**, started the first time a lab tool is used. Sessions that never use a lab tool never start Python.
 - **Go side:** a new package `internal/lab` manages the worker process and the protocol. The three tools are thin wrappers in `internal/tools`, registered only when a worker can be started (see §2.3).
-- **Python side:** a package `lab` shipped in the repository under `python/lab/`. The name is a placeholder until the project is renamed. clod adds the folder to `PYTHONPATH` when starting the worker, so nothing has to be installed into the venv.
+- **Python side:** a package `qubike` shipped in the repository under `python/qubike/`. qubike adds the folder to `PYTHONPATH` when starting the worker, so nothing has to be installed into the venv.
 - **The Python code does all the physics.** Go only moves requests and results, formats them for the model and the screen, and enforces timeouts.
 
 ### 2.1 Protocol
 
-JSON lines (one JSON object per line, UTF-8). clod writes requests to the worker's stdin; the worker writes responses and events to a private pipe.
+JSON lines (one JSON object per line, UTF-8). qubike writes requests to the worker's stdin; the worker writes responses and events to a private pipe.
 
 **Keeping the channel clean.** User code, C extensions and subprocesses can print anything. At start-up the worker:
 
@@ -85,7 +85,7 @@ This works the same way on Windows, macOS and Linux.
 | `plot` | `plot` | Makes a figure from a recorded run |
 | `shutdown` | end of session | Clean exit |
 
-One request at a time. clod doesn't send a new request until the previous one has a `result`.
+One request at a time. qubike doesn't send a new request until the previous one has a `result`.
 
 ### 2.2 Interrupts, timeouts and crashes
 
@@ -98,17 +98,17 @@ One request at a time. clod doesn't send a new request until the previous one ha
 
 In this order:
 
-1. the `python` setting in clod's config file, if set;
+1. the `python` setting in qubike's config file, if set;
 2. the active virtual environment (`VIRTUAL_ENV`);
-3. the venv created by the start scripts: `~/clod-quantum` (`%USERPROFILE%\clod-quantum` on Windows);
+3. the venv created by the start scripts: `~/qubike-lab` (`%USERPROFILE%\qubike-lab` on Windows);
 4. `python3`, then `python`, on `PATH`.
 
-The `hello` operation checks that `stim`, `sinter`, `pymatching`, `numpy` and `matplotlib` import. If any is missing, the lab tools are not offered to the model, and `/status` shows which package is missing and the command to install it. clod's other tools work as before.
+The `hello` operation checks that `stim`, `sinter`, `pymatching`, `numpy` and `matplotlib` import. If any is missing, the lab tools are not offered to the model, and `/status` shows which package is missing and the command to install it. qubike's other tools work as before.
 
 ### 2.4 Windows
 
 - The worker runs under `python.exe` from the venv, not through Git Bash.
-- sinter uses multiprocessing, which on Windows re-imports the main module in every child process. All sinter calls happen inside the `lab` package behind a proper `if __name__ == "__main__":` structure, never in code the model writes, so the model can't break this.
+- sinter uses multiprocessing, which on Windows re-imports the main module in every child process. All sinter calls happen inside the `qubike` package behind a proper `if __name__ == "__main__":` structure, never in code the model writes, so the model can't break this.
 - Paths in results are given in the platform's native form.
 
 ## 3. The `python` tool
@@ -174,7 +174,7 @@ Rejected before anything runs, with a message telling the model what to change:
 
 ### 4.3 Progress
 
-While running, the worker sends a `progress` event after each batch. clod shows it on the status line, for example:
+While running, the worker sends a `progress` event after each batch. qubike shows it on the status line, for example:
 
 ```
 ⠼ qec_experiment surface d=5 p=0.004 · 7/12 points · 41s
@@ -248,7 +248,7 @@ Every `qec_experiment` call, and every `python` call with `record`, creates a ru
   "duration_s": 192.4,
   "args": {"code": "surface", "distances": [3,5,7], "noise": [0.001,0.003,0.01]},
   "seed": 1234567,
-  "versions": {"python": "3.12.4", "stim": "1.14.0", "sinter": "1.14.0", "pymatching": "2.2.1", "numpy": "2.1.0", "clod": "0.5.0"},
+  "versions": {"python": "3.12.4", "stim": "1.14.0", "sinter": "1.14.0", "pymatching": "2.2.1", "numpy": "2.1.0", "qubike": "0.5.0"},
   "project_git": {"commit": "3f2c1ab", "dirty": false},
   "os": "windows"
 }
@@ -297,11 +297,11 @@ When the lab tools are available, the system prompt gains a short section:
 
 In small-model mode the same rules apply. The tool descriptions are kept short so they fit small context windows.
 
-## 8. Changes to existing parts of clod
+## 8. Changes to existing parts of qubike
 
 - `/status` shows the worker state: not started, running (with the Python path and package versions), or unavailable (with the reason).
 - The status line shows `qec_experiment` progress (§4.3).
-- clod's config gains an optional `python` setting (§2.3).
+- qubike's config gains an optional `python` setting (§2.3).
 - The README's tools table lists the three new tools.
 - `scripts/requirements-quantum.txt` stays the single list of Python packages; the worker's `hello` checks against it.
 
@@ -328,7 +328,7 @@ Phase 1 is done when all of these pass.
 - resuming a stopped run continues instead of starting over;
 - `plot` makes PNG and SVG files for a threshold and a line plot.
 
-**End to end (`clod-eval`):** a new task, *"Run a repetition-code threshold study for distances 3, 5 and 7, and plot it."* It passes when:
+**End to end (`qubike-eval`):** a new task, *"Run a repetition-code threshold study for distances 3, 5 and 7, and plot it."* It passes when:
 
 - a run folder and a threshold figure exist;
 - the answer cites the run ID;

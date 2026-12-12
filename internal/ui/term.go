@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/agent"
+	"github.com/stoilov/qubike/internal/agent"
 )
 
 // ANSI styles.
@@ -324,7 +324,7 @@ func kTokens(n int) string {
 
 // StartSpinner shows an activity indicator whenever nothing has been printed for a moment,
 // until StopSpinner. It runs for a whole turn, so long silences (prompt processing, a tool call
-// being generated, a slow command) always show what clod is waiting for.
+// being generated, a slow command) always show what qubike is waiting for.
 func (t *Term) StartSpinner() {
 	if !t.Color {
 		return
@@ -385,7 +385,7 @@ func (t *Term) StopSpinner() {
 	}
 }
 
-// Status sets what the activity indicator says clod is waiting for.
+// Status sets what the activity indicator says qubike is waiting for.
 func (t *Term) Status(s string) {
 	t.mu.Lock()
 	t.label = s
