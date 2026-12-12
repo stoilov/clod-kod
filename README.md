@@ -25,7 +25,7 @@ Created `hello.py` and ran it: it prints **hi**.
 
 You need Go (1.22+), git, and [Ollama](https://ollama.com) with at least one model.
 
-**[docs/SETUP.md](docs/SETUP.md)** has a guide for each system (Windows, WSL, macOS, Linux, phone) and start scripts that expose the model on your network and set up the quantum computing environment.
+**[docs/SETUP.md](docs/SETUP.md)** has a guide for each system (Windows, WSL, macOS, Linux, phone). On Windows, one script, `scripts\pc-start.ps1`, installs whatever is missing and starts everything: Ollama with the model, clod, the quantum computing environment, Tailscale and WSL for phone access.
 
 ### Linux / macOS
 
@@ -48,17 +48,18 @@ cd ~/my-project
 
 ### Windows
 
-Install [Go](https://go.dev/dl/), [Git for Windows](https://git-scm.com) (clod runs commands in its Git Bash) and [Ollama for Windows](https://ollama.com/download). Then, in PowerShell or Windows Terminal:
+The quickest way is the setup script, which installs what is missing (Ollama, Git for Windows, Go, Python, Tailscale) and builds clod. In PowerShell or Windows Terminal:
 
 ```powershell
 git clone https://github.com/stoilov/clod-kod
 cd clod-kod
-go build -o clod.exe ./cmd/clod
-ollama pull qwen2.5-coder:7b
+powershell -ExecutionPolicy Bypass -File scripts\pc-start.ps1 -Model qwen2.5-coder:7b -SkipWSL
 
 cd ~\my-project
-~\clod-kod\clod.exe -m qwen2.5-coder:7b
+clod          # in a new terminal
 ```
+
+Or by hand: install [Go](https://go.dev/dl/), [Git for Windows](https://git-scm.com) (clod runs commands in its Git Bash) and [Ollama for Windows](https://ollama.com/download), then `go build -o clod.exe ./cmd/clod`.
 
 - Run clod in **Windows Terminal or PowerShell**, not in the Git Bash window (mintty): mintty does not give programs a real console, so clod would not see your keyboard as a terminal.
 - clod uses Git Bash even if WSL is installed, so commands run on Windows, not inside Linux. The model is told to use `python` (not `python3`).
