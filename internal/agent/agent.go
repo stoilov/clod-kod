@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/memory"
-	"github.com/stoilov/clod-kod/internal/ollama"
-	"github.com/stoilov/clod-kod/internal/tools"
+	"github.com/stoilov/qubike/internal/memory"
+	"github.com/stoilov/qubike/internal/ollama"
+	"github.com/stoilov/qubike/internal/tools"
 )
 
 // Approval is the user's answer to a permission prompt.
@@ -65,7 +65,7 @@ type UI interface {
 	ToolResult(name, result string, err error)
 	Approve(req ApprovalRequest) Approval
 	Info(s string)
-	// Status says what clod is waiting for, for the activity indicator.
+	// Status says what qubike is waiting for, for the activity indicator.
 	Status(s string)
 	// ServerOK reports whether the Ollama server answers while a reply is silent.
 	ServerOK(ok bool)
@@ -378,7 +378,7 @@ func (a *Agent) watchServer(ctx context.Context, lastChunk *atomic.Int64) func()
 
 func parseFeedback(errs []string) string {
 	var b strings.Builder
-	b.WriteString("[clod] Your tool call could not be read, so NOTHING was executed (no file was written, no command was run):\n")
+	b.WriteString("[qubike] Your tool call could not be read, so NOTHING was executed (no file was written, no command was run):\n")
 	for _, e := range errs {
 		b.WriteString("- " + e + "\n")
 	}

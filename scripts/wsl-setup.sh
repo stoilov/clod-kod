@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Sets up a WSL (Ubuntu/Debian) distribution for clod. Called by scripts/pc-start.ps1 on Windows;
+# Sets up a WSL (Ubuntu/Debian) distribution for qubike. Called by scripts/pc-start.ps1 on Windows;
 # safe to run again: every step checks first and only changes what is missing.
 #
 #   wsl-setup.sh root                         as root: packages, systemd, SSH server on port 2222
-#   wsl-setup.sh user REPO CLOD_BIN [VENV]    as your normal user: clod, the quantum environment,
+#   wsl-setup.sh user REPO QUBIKE_BIN [VENV]    as your normal user: qubike, the quantum environment,
 #                                             shell settings, tmux settings
 # Exit code 10 from "root" means WSL must restart (systemd was just turned on).
 set -euo pipefail
@@ -46,7 +46,7 @@ root_part() {
     fi
 
     # SSH server on port 2222 (port 22 may belong to a Windows SSH server).
-    local conf=/etc/ssh/sshd_config.d/clod.conf
+    local conf=/etc/ssh/sshd_config.d/qubike.conf
     if grep -qs '^Include /etc/ssh/sshd_config.d/' /etc/ssh/sshd_config; then
         if [ "$(cat "$conf" 2>/dev/null)" != "Port $SSH_PORT" ]; then
             echo "Port $SSH_PORT" > "$conf"
@@ -74,14 +74,14 @@ root_part() {
 }
 
 user_part() {
-    local repo=$1 bin=$2 venv=${3:-$HOME/clod-quantum}
+    local repo=$1 bin=$2 venv=${3:-$HOME/qubike-lab}
     [ "$(id -u)" != 0 ] || { echo "Run the user part as your normal user, not root." >&2; exit 3; }
 
-    # clod
+    # qubike
     mkdir -p "$HOME/bin"
-    if ! cmp -s "$bin" "$HOME/bin/clod"; then
-        install -m 755 "$bin" "$HOME/bin/clod"
-        say "installed clod in ~/bin"
+    if ! cmp -s "$bin" "$HOME/bin/qubike"; then
+        install -m 755 "$bin" "$HOME/bin/qubike"
+        say "installed qubike in ~/bin"
     fi
 
     # Where the Windows Ollama answers: localhost with mirrored networking, otherwise the
@@ -101,18 +101,18 @@ user_part() {
     # Shell settings, in one marked block that is replaced on every run.
     local rc="$HOME/.bashrc" tmp
     tmp=$(mktemp)
-    awk '/^# >>> clod >>>/{skip=1} !skip{print} /^# <<< clod <<</{skip=0}' "$rc" 2>/dev/null > "$tmp" || true
+    awk '/^# >>> qubike >>>/{skip=1} !skip{print} /^# <<< qubike <<</{skip=0}' "$rc" 2>/dev/null > "$tmp" || true
     {
-        echo "# >>> clod >>> (managed by clod's pc-start script; edits here are replaced)"
+        echo "# >>> qubike >>> (managed by qubike's pc-start script; edits here are replaced)"
         echo 'case ":$PATH:" in *":$HOME/bin:"*) ;; *) export PATH="$HOME/bin:$PATH" ;; esac'
         [ -n "$ollama" ] && echo "export OLLAMA_HOST=$ollama"
-        echo "# clod starts with the quantum Python environment active"
-        echo "clod() { VIRTUAL_ENV=\"$venv\" PATH=\"$venv/bin:\$PATH\" command clod \"\$@\"; }"
-        echo "# <<< clod <<<"
+        echo "# qubike starts with the quantum Python environment active"
+        echo "qubike() { VIRTUAL_ENV=\"$venv\" PATH=\"$venv/bin:\$PATH\" command qubike \"\$@\"; }"
+        echo "# <<< qubike <<<"
     } >> "$tmp"
     if ! cmp -s "$tmp" "$rc"; then
         cp "$tmp" "$rc"
-        say "updated the clod block in ~/.bashrc"
+        say "updated the qubike block in ~/.bashrc"
     fi
     rm -f "$tmp"
 
@@ -134,6 +134,6 @@ user_part() {
 
 case "${1:-}" in
     root) root_part ;;
-    user) shift; [ $# -ge 2 ] || { echo "usage: $0 user REPO CLOD_BIN [VENV]" >&2; exit 2; }; user_part "$1" "$2" "${3:-}" ;;
-    *) echo "usage: $0 root | user REPO CLOD_BIN VENV" >&2; exit 2 ;;
+    user) shift; [ $# -ge 2 ] || { echo "usage: $0 user REPO QUBIKE_BIN [VENV]" >&2; exit 2; }; user_part "$1" "$2" "${3:-}" ;;
+    *) echo "usage: $0 root | user REPO QUBIKE_BIN VENV" >&2; exit 2 ;;
 esac

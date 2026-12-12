@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stoilov/clod-kod/internal/tools"
+	"github.com/stoilov/qubike/internal/tools"
 )
 
 // ProjectFiles are instruction files loaded from the working directory, in priority order.
 var ProjectFiles = []string{"AGENTS.md", "CLAUDE.md"}
 
-const basePrompt = `You are Clod, an interactive coding agent running in the user's terminal. You help with software engineering tasks: writing code, fixing bugs, refactoring, explaining code, running commands and tests.
+const basePrompt = `You are Qubike, an interactive coding agent running in the user's terminal. You help with software engineering tasks: writing code, fixing bugs, refactoring, explaining code, running commands and tests.
 
 # How to work
 - Use the tools to inspect the project before answering questions about it. Never guess file contents: read them.

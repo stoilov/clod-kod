@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/stoilov/clod-kod/internal/ollama"
+	"github.com/stoilov/qubike/internal/ollama"
 )
 
 // MaxOutput is the maximum number of characters a tool result may return to the model.
@@ -21,7 +21,7 @@ const MaxOutput = 30000
 
 // Env is the shared state tools operate on.
 type Env struct {
-	// Root is the project folder clod was started in. It does not change.
+	// Root is the project folder qubike was started in. It does not change.
 	Root string
 	// Cwd is the working directory. The bash tool updates it when a command changes directory,
 	// but only within Root.
