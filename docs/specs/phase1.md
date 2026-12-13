@@ -134,7 +134,7 @@ Runs Python code in the persistent session. Variables, imports and functions sta
 stdout/stderr (trimmed to 10,000 characters, start and end kept)
 → value of the last expression (trimmed to 2,000 characters)
 files created or changed in the project folder: results/rep.csv, fig.png
-run: 20261212-1530-rep-a1b2        (only with record)
+run: R0007                         (only with record)
 ```
 
 On an exception: the output so far, then the traceback with frames from the worker itself removed, so the model sees only its own code.
@@ -152,11 +152,17 @@ Runs an error-correction sweep: builds circuits, samples them with Stim, decodes
 | `noise` | number list | yes | | Physical error rates p, e.g. `[0.001, 0.003, 0.01]`; each 0 < p < 0.5 |
 | `basis` | string | no | `z` | Which logical observable is protected: `z` or `x`. Not used for `repetition` |
 | `rounds` | integer | no | d | Rounds of syndrome measurement; default equals each distance |
-| `max_shots` | integer | no | 1,000,000 | Per (distance, p) point |
+| `max_shots` | integer | no | scales with d | Per (distance, p) point; see below |
 | `max_errors` | integer | no | 200 | Stop a point early after this many logical errors |
 | `time_limit` | integer | no | 600 | Seconds for the whole sweep; maximum 3,600 |
-| `name` | string | no | from `code` | Short name used in the run ID |
+| `name` | string | no | from `code` | Short name used in the run folder's name |
 | `resume` | string | no | | A run ID to continue after a stop |
+
+**Default shot budget.** Larger codes have much lower logical error rates, so they need more shots to see enough errors. Unless `max_shots` is given, each point gets
+
+  max_shots(d) = 1,000,000 × 2^((d − 3) / 2)
+
+that is 1M shots for d = 3, 2M for d = 5, 4M for d = 7 and 8M for d = 9, capped at 100M. Points still stop early at `max_errors`, so high-noise points finish quickly, and `time_limit` bounds the whole sweep. The tool result says when a point ran out of shots before reaching `max_errors`.
 
 The noise model is Stim's built-in uniform circuit-level noise: every gate, reset and measurement fails with probability p. The argument is called `noise` so that later phases can accept a richer object (biased, erasure) in the same place.
 
@@ -191,17 +197,17 @@ sinter writes each finished batch to `experiments/<run-id>/sinter.csv` as it goe
 The numbers below are illustrative, not real results.
 
 ```
-run 20261212-1530-surface-a1b2 · done in 3m12s · rotated surface code, basis z, rounds = d, circuit-level noise
+run R0042 · done in 3m12s · rotated surface code, basis z, rounds = d, circuit-level noise
 
  d    p        logical error rate   95% interval           shots      errors
- 3    0.0010   2.1e-04              [1.6e-04, 2.8e-04]     1000000    210
- 5    0.0010   1.3e-05              [6.0e-06, 2.6e-05]     1000000    13
+ 3    0.0010   2.1e-04              [1.8e-04, 2.4e-04]     1000000    210
+ 5    0.0010   1.3e-05              [8.9e-06, 1.9e-05]     2000000    26
  ...
 
 threshold estimate: p ≈ 0.007 (curves for d=3 and d=5 cross between 0.005 and 0.010)
 notes:
-- d=7 at p=0.001: 0 errors in 1,000,000 shots; rate < 3.0e-06 (upper bound only)
-figure: experiments/20261212-1530-surface-a1b2/figures/threshold.png
+- d=7 at p=0.001: 0 errors in 4,000,000 shots; rate < 7.5e-07 (upper bound only)
+figure: experiments/R0042-surface/figures/threshold.png
 ```
 
 - **Logical error rate per shot**, with a 95% interval (Wilson score interval). Per-round rates are a later addition.
@@ -219,14 +225,16 @@ Every `qec_experiment` call, and every `python` call with `record`, creates a ru
 
 ### 5.1 Run IDs
 
-`YYYYMMDD-HHMM-<name>-<4 hex characters>`, for example `20261212-1530-surface-a1b2`. Sortable by time, readable, and unique enough for one person's work. `<name>` is lower-case letters, digits and hyphens, at most 24 characters.
+A running number per project: `R0001`, `R0002`, … (`R10000` after `R9999`). Short enough to say and to cite in a paper ("run R0042"). The next number is one more than the highest in `experiments/index.jsonl`; a lock file stops two runs from taking the same number.
+
+Each run's folder is named `<id>-<name>`, for example `R0042-surface`, so folders are readable at a glance. `<name>` is lower-case letters, digits and hyphens, at most 24 characters. Tools and answers use the ID alone; it is unique within the project.
 
 ### 5.2 Folder layout
 
 ```
 <project>/experiments/
   index.jsonl                       one line per run: id, time, tool, name, status, headline
-  20261212-1530-surface-a1b2/
+  R0042-surface/
     run.json                        what was run, how, and with what
     results.json                    the numbers, machine-readable
     results.csv                     the same table, for spreadsheets and plot
@@ -240,7 +248,7 @@ Every `qec_experiment` call, and every `python` call with `record`, creates a ru
 
 ```json
 {
-  "id": "20261212-1530-surface-a1b2",
+  "id": "R0042",
   "tool": "qec_experiment",
   "name": "surface",
   "status": "done",
@@ -348,9 +356,11 @@ Run with at least one 7–8B model and one small model.
 
 Each step is a separate pull request.
 
-## 11. Open questions
+## 11. Decisions
 
-1. **Where runs are stored:** `experiments/` in the project folder (proposed), or a fixed folder per research repository?
-2. **Run ID format:** is `20261212-1530-surface-a1b2` readable enough, or prefer a running number such as `R0042`?
-3. **Default shot budget:** 1,000,000 shots and 200 errors per point is a reasonable default for distances up to 7. Larger distances at low p need far more. Keep the default and let the model ask for more, or scale it with distance?
-4. **Should `qec_experiment` ask for approval?** Proposed: no, since it only simulates and writes into `experiments/`. A long sweep keeps the CPU busy, which `time_limit` bounds.
+These were the open questions in the first draft, now decided:
+
+1. **Where runs are stored:** `experiments/` in the project folder.
+2. **Run ID format:** a running number per project, `R0042` (§5.1).
+3. **Default shot budget:** scales with distance (§4.1).
+4. **Approval for `qec_experiment`:** not needed for now. The `python` tool still asks, like `bash`, because it can run any code.

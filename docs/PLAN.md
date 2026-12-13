@@ -401,7 +401,7 @@ When a result isn't ready, it stays a finding, possibly in a short internal note
 
 ## Decided
 
-- **The name is qubike** (qubit + bike), replacing the working name "clod". The Python package is `qubike`, and the quantum Python environment lives in `~/qubike-lab`.
+- **The name is qubike** (qubit + bike). The Python package is `qubike`, and the quantum Python environment lives in `~/qubike-lab`.
 - **The phone is only a screen.** The model, agent, code and files run on the PC, and work survives disconnects. Until `qubike serve` exists, the phone uses mosh + tmux.
 - **Scope is all of quantum computing research.** Error correction is the first focus, not the limit.
 - **The client is an installable web app served over Tailscale,** with every feature available on the phone. Tailscale also gives access to the home PC from anywhere. A native Android app is only a fallback.
