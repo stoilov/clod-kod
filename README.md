@@ -3,7 +3,7 @@
 A local AI assistant for quantum computing research. It runs on **any model served by your local [Ollama](https://ollama.com)**, on your own PC, next to the quantum simulators.
 It is written in Go with no dependencies outside the standard library.
 
-Today it is a terminal coding agent in the spirit of Claude Code. The research tools (experiments, plots, a run log, papers) are being built: see the [plan](docs/PLAN.md).
+Today it is a terminal coding agent in the spirit of Claude Code. The research tools (experiments, plots, a run log, papers) are being built: see the [plan](docs/PLAN.md) and the [phase 1 specification](docs/specs/phase1.md).
 
 The name: qubit + bike. Research as a ride for two, you and the AI.
 

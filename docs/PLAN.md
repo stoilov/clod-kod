@@ -387,7 +387,7 @@ When a result isn't ready, it stays a finding, possibly in a short internal note
 | Phase | Contents |
 |---|---|
 | **0** | **Cross-platform qubike** on Windows, macOS and Linux; setup guide and start scripts; phone access through mosh + tmux (PR #7) |
-| **1** | Persistent Python session, `qec_experiment`, `plot`, experiment log. First end-to-end test: learning-path step 4, the repetition-code threshold plot (`scripts/check_quantum.py` already shows it outside qubike). |
+| **1** | Persistent Python session, `qec_experiment`, `plot`, experiment log. First end-to-end test: learning-path step 4, the repetition-code threshold plot (`scripts/check_quantum.py` already shows it outside qubike). Specification: `docs/specs/phase1.md`. |
 | **2** | **`qubike serve` and the client app, first version:** sessions on the PC, chat with approvals, notifications, experiment list with live progress and threshold plots, morning report; installable web app over Tailscale |
 | **3** | `verify`, `code_params`, automatic result checks |
 | **4** | `arxiv_search`, local document search, research notes, playbooks, tutor mode; in the app: explanations and proofs, the learning tracker, the interactive lattice, code and circuit views, the noise-model editor, night shift |
@@ -401,7 +401,7 @@ When a result isn't ready, it stays a finding, possibly in a short internal note
 
 ## Decided
 
-- **The name is qubike** (qubit + bike), replacing the working name "clod". The Python package is `qubike`, and the quantum Python environment lives in `~/qubike-lab`.
+- **The name is qubike** (qubit + bike). The Python package is `qubike`, and the quantum Python environment lives in `~/qubike-lab`.
 - **The phone is only a screen.** The model, agent, code and files run on the PC, and work survives disconnects. Until `qubike serve` exists, the phone uses mosh + tmux.
 - **Scope is all of quantum computing research.** Error correction is the first focus, not the limit.
 - **The client is an installable web app served over Tailscale,** with every feature available on the phone. Tailscale also gives access to the home PC from anywhere. A native Android app is only a fallback.
