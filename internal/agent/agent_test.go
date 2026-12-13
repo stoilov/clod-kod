@@ -414,3 +414,19 @@ func TestAgentSmallModelMode(t *testing.T) {
 		t.Fatalf("tool result not sent back: %+v", res)
 	}
 }
+
+func TestReplyText(t *testing.T) {
+	cases := map[string]string{
+		`{"action": "reply", "message": "hello.py prints hi."}`: "hello.py prints hi.",
+		`  {"action":"reply","message":"x"}  `:                  "x",
+		"plain answer":                                          "plain answer",
+		`{"action": "read", "arguments": {"path": "a.py"}}`:     `{"action": "read", "arguments": {"path": "a.py"}}`,
+		`{"not": "an action"}`:                                  `{"not": "an action"}`,
+		`{broken`:                                               `{broken`,
+	}
+	for in, want := range cases {
+		if got := ReplyText(in); got != want {
+			t.Errorf("ReplyText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

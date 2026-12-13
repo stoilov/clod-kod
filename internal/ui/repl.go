@@ -214,7 +214,7 @@ func (r *REPL) Resume(s *session.Session) {
 	// Show the last reply so it's clear where the conversation stopped.
 	for i := len(s.Messages) - 1; i >= 0; i-- {
 		if m := s.Messages[i]; m.Role == "assistant" && strings.TrimSpace(m.Content) != "" {
-			t.Dimf("  last reply: %s", firstLine(m.Content, 100))
+			t.Dimf("  last reply: %s", firstLine(agent.ReplyText(m.Content), 100))
 			break
 		}
 	}

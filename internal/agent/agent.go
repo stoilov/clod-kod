@@ -503,6 +503,24 @@ func (a *Agent) Compact(ctx context.Context, focus string) error {
 	return nil
 }
 
+// ReplyText returns the text a user should see for a saved assistant message. In
+// small-model mode, answers are stored as {"action": "reply", "message": ...}; this
+// returns the message. Anything else is returned unchanged.
+func ReplyText(content string) string {
+	t := strings.TrimSpace(content)
+	if !strings.HasPrefix(t, "{") {
+		return content
+	}
+	var act struct {
+		Action  string `json:"action"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal([]byte(t), &act) == nil && act.Action == "reply" && act.Message != "" {
+		return act.Message
+	}
+	return content
+}
+
 // parseAction reads a small-model reply: a tool call, or the final answer's text.
 func parseAction(content string) (ParseResult, string) {
 	var act struct {
