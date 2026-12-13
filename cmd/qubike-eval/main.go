@@ -75,10 +75,10 @@ var tasks = []task{
 			b, _ := os.ReadFile(filepath.Join(dir, "config.json"))
 			var cfg map[string]any
 			if json.Unmarshal(b, &cfg) != nil {
-				return "config.json is no longer valid JSON"
+				return fmt.Sprintf("config.json is no longer valid JSON: %q", b)
 			}
 			if cfg["port"] != float64(9090) || cfg["name"] != "demo" {
-				return "port not changed (or other fields lost)"
+				return fmt.Sprintf("port not changed (or other fields lost): %q", b)
 			}
 			return ""
 		}
@@ -122,7 +122,17 @@ func (r *recorder) ToolStart(name, summary string) {
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, name+" "+summary)
 }
-func (r *recorder) ToolResult(string, string, error)             {}
+func (r *recorder) ToolResult(name, result string, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err != nil {
+		result = "error: " + err.Error()
+	}
+	if len(result) > 160 {
+		result = result[:160] + "…"
+	}
+	r.calls = append(r.calls, "  → "+result)
+}
 func (r *recorder) Approve(agent.ApprovalRequest) agent.Approval { return agent.AllowOnce }
 func (r *recorder) Info(string)                                  {}
 func (r *recorder) Status(string)                                {}

@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -118,7 +121,8 @@ type writeArgs struct {
 func (WriteTool) Name() string { return "write" }
 func (WriteTool) Description() string {
 	return "Create a new file or completely overwrite an existing one with the given content. " +
-		"Parent directories are created as needed. Prefer the edit tool for changing existing files."
+		"Parent directories are created as needed. To change an existing file, prefer the edit tool; " +
+		"to overwrite one, read it first."
 }
 func (WriteTool) Schema() map[string]any {
 	return schema([]string{"path", "content"}, map[string]map[string]any{
@@ -156,6 +160,17 @@ func (WriteTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, 
 	}
 	p := env.Abs(a.Path)
 	_, statErr := os.Stat(p)
+	if c, ok := stripLineNumbers(a.Content); ok {
+		a.Content = c // the model copied the read tool's line numbers into the file
+	}
+	if old, err := os.ReadFile(p); err == nil && strings.TrimSpace(string(old)) != "" {
+		if !env.ReadFiles[p] {
+			return "", fmt.Errorf("write would replace all of %s, which you have not read. Read it first; to change only part of it, use edit", env.Rel(p))
+		}
+		if err := keepsJSONValid(p, string(old), a.Content); err != nil {
+			return "", err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return "", err
 	}
@@ -246,11 +261,17 @@ func (EditTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, e
 	if a.OldString == a.NewString {
 		return "", fmt.Errorf("old_string and new_string are identical; nothing to change")
 	}
+	if o, ok := stripLineNumbers(a.OldString); ok {
+		a.OldString = o
+		if n, ok := stripLineNumbers(a.NewString); ok {
+			a.NewString = n
+		}
+	}
 	content := string(data)
 	loose := "" // the line changed by a loose match, if any
 	if a.OldString == "" {
 		if content != "" {
-			return "", fmt.Errorf("old_string is empty but the file already has content; use the write tool or give old_string")
+			return "", fmt.Errorf("old_string is empty, but %s already has content. Set old_string to the exact existing text to replace, for example a whole line copied from the file", env.Rel(p))
 		}
 		content = a.NewString
 	} else {
@@ -270,11 +291,14 @@ func (EditTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, e
 		switch {
 		case n == -1: // already edited by looseEdit
 		case n == 0:
-			hint := ""
-			if !env.ReadFiles[p] {
-				hint = " Read the file first to see its exact content."
+			msg := fmt.Sprintf("old_string %s was not found in %s.", quoteShort(a.OldString), env.Rel(p))
+			if line := closestLine(content, a.OldString); line != "" {
+				msg += fmt.Sprintf(" The most similar line in the file is %s. Copy the text exactly from the file, without line numbers.", quoteShort(line))
 			}
-			return "", fmt.Errorf("old_string not found in %s.%s", env.Rel(p), hint)
+			if !env.ReadFiles[p] {
+				msg += " Read the file first to see its exact content."
+			}
+			return "", errors.New(msg)
 		case n > 1 && !a.ReplaceAll:
 			return "", fmt.Errorf("old_string occurs %d times in %s; add more context to make it unique or set replace_all", n, env.Rel(p))
 		}
@@ -283,6 +307,9 @@ func (EditTool) Run(_ context.Context, env *Env, raw json.RawMessage) (string, e
 		} else if n == 1 {
 			content = strings.Replace(content, old, a.NewString, 1)
 		}
+	}
+	if err := keepsJSONValid(p, string(data), content); err != nil {
+		return "", err
 	}
 	st, _ := os.Stat(p)
 	if err := os.WriteFile(p, []byte(content), st.Mode().Perm()); err != nil {
@@ -392,4 +419,81 @@ func splitLines(s string) []string {
 		return nil
 	}
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+}
+
+// lineNumberPrefix matches the "     3\t" prefix the read tool puts before each line: a padded
+// number, or a number and a tab. Models sometimes turn the tab into a space. A plain "1 0.5" (no
+// padding, no tab), as in a data file, does not match.
+var lineNumberPrefix = regexp.MustCompile(`^(?:[ \t]+(\d+)[\t ]|(\d+)\t)`)
+
+// stripLineNumbers removes read-tool line numbers that a model copied into file content. It only
+// acts when every non-empty line starts with a number and the numbers count up by one.
+func stripLineNumbers(s string) (string, bool) {
+	lines := strings.Split(s, "\n")
+	next, numbered := -1, 0
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "" && (i == len(lines)-1 || l == "") {
+			continue
+		}
+		m := lineNumberPrefix.FindStringSubmatch(l)
+		if m == nil {
+			return s, false
+		}
+		n, _ := strconv.Atoi(m[1] + m[2])
+		if next >= 0 && n != next {
+			return s, false
+		}
+		next = n + 1
+		numbered++
+		lines[i] = l[len(m[0]):]
+	}
+	if numbered == 0 {
+		return s, false
+	}
+	return strings.Join(lines, "\n"), true
+}
+
+// keepsJSONValid refuses a change that turns a valid .json file into invalid JSON.
+func keepsJSONValid(path, before, after string) error {
+	if !strings.EqualFold(filepath.Ext(path), ".json") || !json.Valid([]byte(before)) {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal([]byte(after), &v); err != nil {
+		return fmt.Errorf("the change would make %s invalid JSON (%v); nothing was written. Keep the whole file valid: change only the value, for example with edit", filepath.Base(path), err)
+	}
+	return nil
+}
+
+// closestLine returns the file line that shares the most words with s, if any share one.
+func closestLine(content, s string) string {
+	words := func(x string) map[string]bool {
+		m := map[string]bool{}
+		for _, w := range regexp.MustCompile(`[A-Za-z0-9_]+`).FindAllString(x, -1) {
+			m[strings.ToLower(w)] = true
+		}
+		return m
+	}
+	want := words(s)
+	best, bestScore := "", 0
+	for _, l := range strings.Split(content, "\n") {
+		score := 0
+		for w := range words(l) {
+			if want[w] {
+				score++
+			}
+		}
+		if score > bestScore {
+			best, bestScore = strings.TrimRight(l, "\r"), score
+		}
+	}
+	return best
+}
+
+// quoteShort quotes s for an error message, shortened to keep the message small.
+func quoteShort(s string) string {
+	if len(s) > 80 {
+		s = s[:80] + "…"
+	}
+	return strconv.Quote(s)
 }
